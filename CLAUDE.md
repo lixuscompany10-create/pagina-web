@@ -1,0 +1,30 @@
+# Lixus Company · Página web
+
+## Marca
+
+Toda pieza de Lixus Company (textos, diseño, páginas, mensajes de WhatsApp, imágenes) sigue `docs/marca/LIXUS-manual-de-marca-contexto.md`. Si un pedido choca con el manual, gana el manual y se avisa antes de hacer la pieza.
+
+El manual tiene datos internos del negocio y este repositorio es público, así que el archivo no se sube aquí: se pide al dueño o se lee de su copia local.
+
+Lo que más se rompe:
+
+- Tokens CSS `--lx-*` del manual, sin colores sueltos.
+- Un solo azul por pantalla: solo la acción principal lleva relleno azul.
+- Playfair Display solo en títulos de 24px o más, máximo dos tamaños por pantalla; precios en Montserrat.
+- Sin emojis en la interfaz ni en los mensajes a clientes.
+- Nunca "envío gratis", urgencias falsas, reseñas, testimonios ni cifras inventadas.
+- Cada producto muestra su garantía, o "Pregunta por la garantía" si no la tiene.
+
+## La tienda no expone datos internos
+
+- La tienda es pública. Solo lee la función `catalogo_publico()` de Supabase (`sql/tienda-catalogo.sql`), que devuelve id, nombre, precio de venta, categoría, foto, garantía, descripción pública y `disponible` (sí o no).
+- Nunca leer, pedir ni mostrar costo, proveedor, stock exacto, ventas, clientes, usuarios, contraseñas ni ninguna otra tabla de la app de inventario.
+- Los datos del cliente (nombre, ciudad, nota) solo viajan en el mensaje de WhatsApp. No se guardan en ningún servidor. El pedido vive en `localStorage`.
+- No cambiar políticas de Supabase que usa la app de inventario sin aprobación del dueño.
+
+## Cómo está hecha
+
+- Sin paso de build: `index.html`, `css/tienda.css`, `js/config.js`, `js/tienda.js` e `img/`. Se publica tal cual en GitHub Pages.
+- Toda la configuración del negocio está en `js/config.js`. Un dato que falta se escribe `"PENDIENTE"` y la página lo esconde.
+- Única librería: `@supabase/supabase-js@2.120.0` desde jsDelivr, con hash SRI. Ninguna otra dependencia en la página sin aprobación.
+- Pruebas: `cd tests`, `npm install`, `npx playwright install chromium`, `npx playwright test`. Usan un Supabase simulado; nunca tocan la base real.
