@@ -103,6 +103,7 @@
       clave: "g" + i,
       nombre: g.nombre,
       porDefecto: !!g.porDefecto,
+      orden: (g.categorias || []).map(function (c) { return sinTildes(c).trim(); }),
       categorias: new Set((g.categorias || []).map(function (c) { return sinTildes(c).trim(); }))
     };
   });
@@ -223,6 +224,12 @@
     };
   }
   function ordenGrupo(g) { var i = GRUPOS.indexOf(g); return i < 0 ? GRUPOS.length : i; }
+  // Dentro de un chip, las categorías van en el orden de config.js.
+  function ordenCategoria(p) {
+    if (!p.grupo) return 0;
+    var i = p.grupo.orden.indexOf(sinTildes(p.categoria).trim());
+    return i < 0 ? p.grupo.orden.length : i;
+  }
 
   function cargarCatalogo(silencioso) {
     if (!silencioso) pintarEsqueletos();
@@ -237,6 +244,7 @@
       var lista = (r.data || []).map(normalizar).filter(function (p) { return p.nombre && p.precio > 0; });
       lista.sort(function (a, b) {
         return (ordenGrupo(a.grupo) - ordenGrupo(b.grupo)) ||
+          (ordenCategoria(a) - ordenCategoria(b)) ||
           String(a.categoria).localeCompare(String(b.categoria), "es") ||
           a.nombre.localeCompare(b.nombre, "es");
       });

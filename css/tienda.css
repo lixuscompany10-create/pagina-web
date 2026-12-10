@@ -231,7 +231,7 @@ button,input,textarea{font:inherit;color:inherit}
 .ficha-ayuda{color:var(--lx-texto-suave)}
 .ficha-info .boton{width:100%;margin-top:var(--lx-espacio-2)}
 @media(min-width:768px){
- .ficha{width:min(100% - 64px,960px);height:auto;max-height:calc(100% - 64px);margin:auto;border:1px solid var(--lx-linea);border-radius:var(--lx-radio-lg)}
+ .ficha{width:min(100% - 64px,960px);height:fit-content;max-height:calc(100% - 64px);margin:auto;border:1px solid var(--lx-linea);border-radius:var(--lx-radio-lg)}
  .ficha-contenido{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;padding:var(--lx-espacio-8)}
  .ficha-info{padding-top:var(--lx-espacio-8)}
  .ficha-info .boton{width:auto}
