@@ -102,6 +102,8 @@
     return {
       clave: "g" + i,
       nombre: g.nombre,
+      icono: g.icono || "paquete",
+      slug: sinTildes(g.nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
       porDefecto: !!g.porDefecto,
       orden: (g.categorias || []).map(function (c) { return sinTildes(c).trim(); }),
       categorias: new Set((g.categorias || []).map(function (c) { return sinTildes(c).trim(); }))
@@ -124,6 +126,8 @@
     cargado: false,
     ultimaCarga: 0,
     grupoBanner: null,
+    orden: "recomendados",
+    soloDisponibles: false,
     vista: "lista"
   };
 
@@ -221,7 +225,7 @@
       descripcion: fila.descripcion ? String(fila.descripcion).trim() : "",
       disponible: fila.disponible === true,
       instalacion: CATEGORIAS_INSTALACION.has(sinTildes(fila.categoria).trim()),
-      busqueda: sinTildes([fila.nombre, fila.categoria, grupo ? grupo.nombre : ""].join(" "))
+      busqueda: sinTildes([fila.nombre, fila.categoria, grupo ? grupo.nombre : "", fila.descripcion || ""].join(" "))
     };
   }
   function ordenGrupo(g) { var i = GRUPOS.indexOf(g); return i < 0 ? GRUPOS.length : i; }
@@ -251,15 +255,23 @@
       });
       estado.productos = lista;
       estado.porId = new Map(lista.map(function (p) { return [p.id, p]; }));
+      var primera = !estado.cargado;
       estado.cargado = true;
       estado.ultimaCarga = Date.now();
+      if (primera) aplicarHash(leerHash());
       if (estado.grupo !== "todos" && !lista.some(function (p) { return p.grupo && p.grupo.clave === estado.grupo; })) estado.grupo = "todos";
       conciliarPedido();
       guardarPedido();
       pintarChips();
+      pintarCuadros();
       pintarCatalogo();
       actualizarContador();
       aplicarFotoBanner();
+      if (primera) {
+        var h = leerHash();
+        if (h.p && estado.porId.has(h.p)) abrirFicha(h.p, true);
+        else if (h.c || h.q) irAlCatalogo();
+      }
       if ($("carrito").open) pintarPedido();
     }).catch(function (e) {
       console.warn("Catálogo no disponible:", e && e.message ? e.message : e);
@@ -343,11 +355,89 @@
     $("portada").classList.add("con-foto");
   }
 
+  /* ---------- Búsqueda ----------
+     Sin tildes ni mayúsculas, con plurales y con las palabras que usa la
+     gente en el local ("bafle", "reloj inteligente", "micro sd"). */
+  var FRASES = [
+    [/\brelo(j|jes) inteligentes?\b/g, "smartwatch"],
+    [/\bsmart ?watch(es)?\b/g, "smartwatch"],
+    [/\bmicro ?sd\b/g, "memoria"],
+    [/\bpower ?banks?\b/g, "powerbank"],
+    [/\btipo c\b/g, "tipoc"]
+  ];
+  var SINONIMOS = {
+    bafle: ["parlant", "bafle", "cabina", "corneta"],
+    cabina: ["parlant", "bafle", "cabina", "corneta"],
+    corneta: ["parlant", "bafle", "cabina", "corneta"],
+    parlant: ["parlant", "bafle", "cabina", "corneta"],
+    parlante: ["parlant", "bafle", "cabina", "corneta"],
+    audifono: ["audifono", "auricular", "airpod", "earbud", "diadema"],
+    auricular: ["audifono", "auricular", "airpod", "earbud", "diadema"],
+    inalambrico: ["inalambric", "bluetooth", "wireless", "tws"],
+    inalambrica: ["inalambric", "bluetooth", "wireless", "tws"],
+    bluetooth: ["bluetooth", "inalambric", "tws"],
+    smartwatch: ["smartwatch", "smart watch", "reloj inteligente"],
+    memoria: ["memoria", "micro sd", "microsd"],
+    powerbank: ["power bank", "powerbank", "bateria portatil"],
+    bateria: ["bateria", "power bank", "powerbank", "pila"],
+    tipoc: ["tipo c", "type c", "usb c", "usb-c"],
+    afeitadora: ["afeit", "barber", "patillera"],
+    secadora: ["secador"],
+    juguete: ["juguet"],
+    vigilancia: ["camara", "vigilancia", "seguridad"]
+  };
+  var VACIAS = new Set(["de", "del", "la", "las", "el", "los", "para", "con", "y", "o", "un", "una", "en", "por", "a"]);
+
+  // Cada palabra buscada se vuelve una lista de alternativas: basta con que una aparezca.
+  function terminosDe(texto) {
+    var s = sinTildes(texto).replace(/[^a-z0-9ñ ]+/g, " ");
+    FRASES.forEach(function (f) { s = s.replace(f[0], f[1]); });
+    return s.split(/\s+/).filter(function (t) { return t && !VACIAS.has(t); }).map(function (t) {
+      var base = t.length > 4 ? t.replace(/(es|s)$/, "") : t;
+      if (base.length < 3) base = t;
+      return SINONIMOS[t] || SINONIMOS[base] || [base];
+    });
+  }
+  function coincide(p, alternativas) {
+    return alternativas.some(function (a) { return p.busqueda.indexOf(a) !== -1; });
+  }
+
+  // Sin filtros, el catálogo se muestra por filas, una por categoría.
+  function modoFilas() {
+    return estado.grupo === "todos" && !estado.busqueda.trim() && estado.orden === "recomendados" && !estado.soloDisponibles;
+  }
+
+  // Devuelve la lista y si fue "parecida" (ninguno tenía todas las palabras).
   function filtrados() {
-    var terminos = sinTildes(estado.busqueda).split(/\s+/).filter(Boolean);
-    return estado.productos.filter(function (p) {
+    var terminos = terminosDe(estado.busqueda);
+    var base = estado.productos.filter(function (p) {
       if (estado.grupo !== "todos" && (!p.grupo || p.grupo.clave !== estado.grupo)) return false;
-      return terminos.every(function (t) { return p.busqueda.indexOf(t) !== -1; });
+      if (estado.soloDisponibles && !p.disponible) return false;
+      return true;
+    });
+    var lista = base.filter(function (p) { return terminos.every(function (t) { return coincide(p, t); }); });
+    var parecidos = false;
+    if (!lista.length && terminos.length > 1) {
+      // Con varias palabras y nada exacto, se muestran los que tienen alguna.
+      lista = base.map(function (p) {
+        return { p: p, n: terminos.filter(function (t) { return coincide(p, t); }).length };
+      }).filter(function (x) { return x.n > 0; })
+        .sort(function (a, b) { return b.n - a.n; })
+        .map(function (x) { return x.p; });
+      parecidos = lista.length > 0;
+    }
+    lista = ordenar(lista);
+    lista.parecidos = parecidos;
+    return lista;
+  }
+  // Los agotados van al final; el resto según el orden elegido.
+  function ordenar(lista) {
+    var pos = new Map(lista.map(function (p, i) { return [p, i]; }));
+    return lista.slice().sort(function (a, b) {
+      if (a.disponible !== b.disponible) return a.disponible ? -1 : 1;
+      if (estado.orden === "menor") return a.precio - b.precio || pos.get(a) - pos.get(b);
+      if (estado.orden === "mayor") return b.precio - a.precio || pos.get(a) - pos.get(b);
+      return pos.get(a) - pos.get(b);
     });
   }
 
@@ -364,7 +454,7 @@
   function selloHtml(dias) {
     var t = textoGarantia(dias);
     return t ? '<span class="sello">Garantía ' + esc(t) + "</span>"
-             : '<span class="sello sello-neutro">Pregunta por la garantía</span>';
+             : '<span class="sello-neutro">Pregunta por la garantía</span>';
   }
   function accionHtml(p, enFicha) {
     if (p.disponible) {
@@ -391,6 +481,7 @@
 
   function pintarEsqueletos() {
     var r = $("rejilla");
+    r.className = "rejilla";
     r.setAttribute("aria-busy", "true");
     $("estadoCatalogo").textContent = "Cargando productos…";
     $("verMas").hidden = true;
@@ -400,6 +491,7 @@
   }
   function pintarError() {
     var r = $("rejilla");
+    r.className = "rejilla";
     r.setAttribute("aria-busy", "false");
     $("estadoCatalogo").textContent = "";
     $("verMas").hidden = true;
@@ -419,31 +511,79 @@
     }).join("");
   }
 
+  var POR_FILA = 8;
+  function slug(texto) { return sinTildes(texto).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+
+  function filasHtml() {
+    var porGrupo = new Map();
+    estado.productos.forEach(function (p) {
+      var g = p.grupo || { clave: "otros", nombre: "Otros" };
+      if (!porGrupo.has(g)) porGrupo.set(g, []);
+      porGrupo.get(g).push(p);
+    });
+    var html = "";
+    porGrupo.forEach(function (lista, g) {
+      var orden = ordenar(lista);
+      var id = "fila-" + g.clave;
+      html += '<section class="fila" aria-labelledby="' + id + '">' +
+        '<div class="fila-cabecera"><h3 class="fila-titulo" id="' + id + '">' + esc(g.nombre) + "</h3>" +
+        (lista.length > 1 || orden.length > POR_FILA
+          ? '<button type="button" class="ver-todo" data-accion="ver-grupo" data-grupo="' + esc(g.clave) + '" aria-label="Ver todo en ' + esc(g.nombre) + ", " + lista.length + ' productos">Ver todo (' + lista.length + ")" + ic("derecha", "ic-20") + "</button>"
+          : "") +
+        "</div>" +
+        '<div class="fila-lista">' + orden.slice(0, POR_FILA).map(tarjetaHtml).join("") + "</div></section>";
+    });
+    return html;
+  }
+
+  function sinResultadosHtml(q) {
+    var wa = enlaceWhatsApp(q ? "Hola, Lixus Company. ¿Tienen " + unaLinea(q).replace(/[?¿.]+$/, "") + "?" : "Hola, Lixus Company.");
+    var sugeridos = GRUPOS.filter(function (g) {
+      return estado.productos.some(function (p) { return p.grupo === g; });
+    }).slice(0, 6);
+    return '<div class="rejilla-mensaje">' +
+      "<p>" + (q ? "No encontramos «" + esc(q) + "» en el catálogo. A veces lo tenemos en el local: pregúntanos por WhatsApp."
+                 : estado.soloDisponibles ? "No hay productos disponibles con estos filtros." : "No hay productos en esta categoría por ahora.") + "</p>" +
+      (q ? '<div class="sugeridos"><p class="pequeno texto-suave">Mira por categoría:</p><div class="sugeridos-lista">' +
+        sugeridos.map(function (g) {
+          return '<button type="button" class="chip" data-accion="ver-grupo" data-grupo="' + esc(g.clave) + '">' + esc(g.nombre) + "</button>";
+        }).join("") + "</div></div>" : "") +
+      '<div class="acciones">' +
+        (wa ? '<a class="boton boton-secundario" href="' + esc(wa) + '" target="_blank" rel="noopener">' + ic("mensaje") + "Pregúntanos por WhatsApp</a>" : "") +
+        '<button type="button" class="boton boton-secundario" data-accion="ver-todo">Ver todos los productos</button>' +
+      "</div></div>";
+  }
+
   function pintarCatalogo(enfocarDesde) {
     var r = $("rejilla");
     r.setAttribute("aria-busy", "false");
+    var mas = $("verMas");
+    if (modoFilas()) {
+      r.className = "filas";
+      r.innerHTML = filasHtml();
+      var n0 = estado.productos.length;
+      $("estadoCatalogo").textContent = n0 + (n0 === 1 ? " producto" : " productos");
+      mas.hidden = true;
+      return;
+    }
+    r.className = "rejilla";
     var lista = filtrados();
     var q = estado.busqueda.trim();
     var n = lista.length;
     $("estadoCatalogo").textContent = q
-      ? n + (n === 1 ? " resultado" : " resultados") + " para «" + q + "»"
+      ? (lista.parecidos
+          ? "Nada exacto para «" + q + "». Estos se parecen (" + n + ")"
+          : n + (n === 1 ? " resultado" : " resultados") + " para «" + q + "»")
       : n + (n === 1 ? " producto" : " productos");
 
     if (!n) {
-      var wa = enlaceWhatsApp("Hola, Lixus Company.");
-      r.innerHTML = '<div class="rejilla-mensaje"><p>' +
-        (q ? "No encontramos productos con «" + esc(q) + "». Prueba con otra palabra o pregúntanos por WhatsApp."
-           : "No hay productos en esta categoría por ahora.") + "</p>" +
-        '<div class="acciones"><button type="button" class="boton boton-secundario" data-accion="ver-todo">Ver todos los productos</button>' +
-        (wa ? '<a class="boton boton-secundario" href="' + esc(wa) + '" target="_blank" rel="noopener">' + ic("mensaje") + "Escríbenos por WhatsApp</a>" : "") +
-        "</div></div>";
-      $("verMas").hidden = true;
+      r.innerHTML = sinResultadosHtml(q);
+      mas.hidden = true;
       return;
     }
     var visibles = lista.slice(0, estado.visibles);
     r.innerHTML = visibles.map(tarjetaHtml).join("");
     var quedan = n - visibles.length;
-    var mas = $("verMas");
     mas.hidden = quedan <= 0;
     mas.textContent = "Ver más productos (" + quedan + ")";
     if (typeof enfocarDesde === "number") {
@@ -454,9 +594,13 @@
 
   /* ---------- Ficha del producto ---------- */
   var regresoFoco = null;
-  function abrirFicha(id) {
+  function abrirFicha(id, desdeHistorial) {
     var p = estado.porId.get(id);
     if (!p) return;
+    if (!desdeHistorial) {
+      try { history.pushState({ ficha: id }, "", urlCon({ p: id })); } catch (e) { /* sin historial */ }
+    }
+    cerrarSugerencias();
     var info =
       '<div class="ficha-info">' +
         (p.grupo ? '<p class="pequeno ficha-categoria">' + esc(p.grupo.nombre) + "</p>" : "") +
@@ -472,6 +616,7 @@
         (p.descripcion ? '<p class="ficha-descripcion">' + esc(p.descripcion) + "</p>" : "") +
         (p.instalacion ? '<p class="ficha-nota">' + ic("llave", "ic-acento") + "<span>En Bogotá te la dejamos instalada.</span></p>" : "") +
         accionHtml(p, true) +
+        '<button type="button" class="boton boton-fantasma boton-compartir" data-accion="compartir" data-id="' + esc(p.id) + '">' + ic("compartir") + "Compartir este producto</button>" +
       "</div>";
     var foto = p.foto
       ? '<div class="foto"><img src="' + esc(p.foto) + '" alt="' + esc(p.nombre) + '" loading="lazy" decoding="async" width="600" height="600"></div>'
@@ -491,6 +636,10 @@
     c.textContent = String(n);
     c.hidden = n === 0;
     $("abrirCarrito").setAttribute("aria-label", "Ver tu pedido. " + n + (n === 1 ? " producto" : " productos"));
+    var barra = $("barraPedido");
+    barra.hidden = n === 0;
+    document.body.classList.toggle("con-barra", n > 0);
+    $("barraPedidoResumen").textContent = n + (n === 1 ? " producto · " : " productos · ") + fmtPrecio(totalPedido());
   }
 
   function lineaHtml(l) {
@@ -686,6 +835,144 @@
     document.head.appendChild(s);
   }
 
+  /* ---------- Cuadros "Compra por categoría" ---------- */
+  function pintarCuadros() {
+    var conteo = {};
+    estado.productos.forEach(function (p) { if (p.grupo) conteo[p.grupo.clave] = (conteo[p.grupo.clave] || 0) + 1; });
+    var grupos = GRUPOS.filter(function (g) { return conteo[g.clave]; });
+    $("cuadros").innerHTML = grupos.map(function (g) {
+      var n = conteo[g.clave];
+      return '<li><button type="button" class="cuadro" data-grupo="' + esc(g.clave) + '">' +
+        '<span class="cuadro-icono">' + ic(g.icono) + "</span>" +
+        '<span class="cuadro-texto"><span class="cuadro-nombre">' + esc(g.nombre) + "</span>" +
+        '<span class="cuadro-conteo">' + n + (n === 1 ? " producto" : " productos") + "</span></span>" +
+        ic("derecha", "ic-20 cuadro-flecha") + "</button></li>";
+    }).join("");
+    $("categorias").hidden = grupos.length < 2;
+  }
+
+  /* ---------- Enlaces para compartir ----------
+     #c=audio (categoría), #q=parlante (búsqueda), #p=<id> (ficha). */
+  function leerHash() {
+    var h = location.hash.replace(/^#/, "");
+    if (h.indexOf("=") === -1) return {};
+    var out = {};
+    try { new URLSearchParams(h).forEach(function (v, k) { out[k] = v; }); } catch (e) { return {}; }
+    return out;
+  }
+  function urlCon(params) {
+    var sp = new URLSearchParams();
+    Object.keys(params).forEach(function (k) { if (params[k]) sp.set(k, params[k]); });
+    var s = sp.toString();
+    return location.pathname + location.search + (s ? "#" + s : "");
+  }
+  function urlFiltros() {
+    var g = GRUPOS.find(function (x) { return x.clave === estado.grupo; });
+    return urlCon({ c: g ? g.slug : "", q: estado.busqueda.trim().slice(0, 60) });
+  }
+  function actualizarUrl() {
+    if (history.state && history.state.ficha) return;
+    var actual = location.pathname + location.search + location.hash;
+    var nueva = urlFiltros();
+    // Un enlace normal (#catalogo, #preguntas) se respeta si no hay filtros.
+    if (nueva === location.pathname + location.search && location.hash && location.hash.indexOf("=") === -1) return;
+    if (nueva !== actual) { try { history.replaceState(null, "", nueva); } catch (e) { /* nada */ } }
+  }
+  function aplicarHash(h) {
+    if (h.c) {
+      var g = GRUPOS.find(function (x) { return x.slug === h.c; });
+      if (g && estado.productos.some(function (p) { return p.grupo === g; })) estado.grupo = g.clave;
+    }
+    if (h.q) { estado.busqueda = h.q.slice(0, 60); $("buscar").value = estado.busqueda; }
+  }
+
+  function elegirGrupo(clave, desplazar) {
+    estado.grupo = clave;
+    estado.busqueda = ""; $("buscar").value = "";
+    estado.visibles = POR_PAGINA;
+    pintarChips();
+    pintarCatalogo();
+    actualizarUrl();
+    if (desplazar) {
+      irAlCatalogo();
+      var chip = document.querySelector('.chip[data-grupo="' + clave + '"]');
+      if (chip) chip.focus({ preventScroll: true });
+    }
+  }
+
+  function compartir(id) {
+    var p = estado.porId.get(id);
+    if (!p) return;
+    var url = location.origin + urlCon({ p: id });
+    var datos = { title: p.nombre + " · Lixus Company", text: p.nombre + " · " + fmtPrecio(p.precio), url: url };
+    if (navigator.share) { navigator.share(datos).catch(function () { /* cancelado */ }); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { mostrarNota("Copiamos el enlace del producto."); },
+        function () { mostrarNota(url); });
+      return;
+    }
+    mostrarNota(url);
+  }
+
+  /* ---------- Sugerencias del buscador (combobox) ---------- */
+  var sugerencias = [], sugerenciaActiva = -1;
+  function cerrarSugerencias() {
+    var lista = $("sugerencias");
+    if (!lista) return;
+    lista.hidden = true;
+    lista.innerHTML = "";
+    sugerencias = []; sugerenciaActiva = -1;
+    $("buscar").setAttribute("aria-expanded", "false");
+    $("buscar").removeAttribute("aria-activedescendant");
+  }
+  function pintarSugerencias() {
+    var q = $("buscar").value.trim();
+    if (!estado.cargado || q.length < 2) { cerrarSugerencias(); return; }
+    var terminos = terminosDe(q);
+    var s = sinTildes(q);
+    var grupos = GRUPOS.filter(function (g) {
+      return estado.productos.some(function (p) { return p.grupo === g; }) &&
+        (sinTildes(g.nombre).indexOf(s) !== -1 || estado.productos.some(function (p) {
+          return p.grupo === g && sinTildes(p.categoria).indexOf(s) !== -1;
+        }));
+    }).slice(0, 2).map(function (g) { return { tipo: "grupo", g: g }; });
+    var productos = ordenar(estado.productos.filter(function (p) {
+      return terminos.length && terminos.every(function (t) { return coincide(p, t); });
+    })).slice(0, 6 - grupos.length).map(function (p) { return { tipo: "producto", p: p }; });
+    sugerencias = grupos.concat(productos);
+    sugerenciaActiva = -1;
+    var lista = $("sugerencias");
+    if (!sugerencias.length) { cerrarSugerencias(); return; }
+    lista.innerHTML = sugerencias.map(function (x, i) {
+      var id = "sug-" + i;
+      if (x.tipo === "grupo") {
+        return '<li role="option" id="' + id + '" class="sugerencia" data-i="' + i + '" aria-selected="false">' +
+          ic(x.g.icono, "ic-20") + '<span class="sugerencia-nombre">Ver ' + esc(x.g.nombre) + '</span><span class="sugerencia-dato">Categoría</span></li>';
+      }
+      return '<li role="option" id="' + id + '" class="sugerencia" data-i="' + i + '" aria-selected="false">' +
+        ic("buscar", "ic-20") + '<span class="sugerencia-nombre">' + esc(x.p.nombre) + "</span>" +
+        '<span class="sugerencia-dato">' + (x.p.disponible ? fmtPrecio(x.p.precio) : "Agotado") + "</span></li>";
+    }).join("");
+    lista.hidden = false;
+    $("buscar").setAttribute("aria-expanded", "true");
+  }
+  function marcarSugerencia(i) {
+    sugerenciaActiva = i;
+    var items = document.querySelectorAll("#sugerencias .sugerencia");
+    items.forEach(function (el, j) { el.setAttribute("aria-selected", String(j === i)); });
+    if (i >= 0 && items[i]) {
+      $("buscar").setAttribute("aria-activedescendant", items[i].id);
+      items[i].scrollIntoView({ block: "nearest" });
+    } else $("buscar").removeAttribute("aria-activedescendant");
+  }
+  function elegirSugerencia(i) {
+    var x = sugerencias[i];
+    if (!x) return;
+    cerrarSugerencias();
+    if (x.tipo === "grupo") elegirGrupo(x.g.clave, true);
+    else abrirFicha(x.p.id);
+  }
+
   /* ---------- Eventos ---------- */
   function irAlCatalogo() {
     var cat = $("catalogo");
@@ -703,16 +990,48 @@
       tBuscar = setTimeout(function () {
         estado.busqueda = buscar.value;
         estado.visibles = POR_PAGINA;
-        if (estado.cargado) pintarCatalogo();
-        var top = $("catalogo").getBoundingClientRect().top;
-        if (top > window.innerHeight * 0.6) irAlCatalogo();
+        if (estado.cargado) { pintarCatalogo(); pintarSugerencias(); }
+        actualizarUrl();
       }, 150);
+    });
+    buscar.addEventListener("keydown", function (e) {
+      var abierta = !$("sugerencias").hidden;
+      if (e.key === "ArrowDown" && abierta) { e.preventDefault(); marcarSugerencia(Math.min(sugerencias.length - 1, sugerenciaActiva + 1)); }
+      else if (e.key === "ArrowUp" && abierta) { e.preventDefault(); marcarSugerencia(Math.max(-1, sugerenciaActiva - 1)); }
+      else if (e.key === "Escape" && abierta) { e.preventDefault(); cerrarSugerencias(); }
+      else if (e.key === "Enter" && abierta && sugerenciaActiva >= 0) { e.preventDefault(); elegirSugerencia(sugerenciaActiva); }
+    });
+    buscar.addEventListener("blur", function () { setTimeout(cerrarSugerencias, 150); });
+    buscar.addEventListener("focus", function () { if (buscar.value.trim().length >= 2) pintarSugerencias(); });
+    $("sugerencias").addEventListener("mousedown", function (e) { e.preventDefault(); });
+    $("sugerencias").addEventListener("click", function (e) {
+      var li = e.target.closest(".sugerencia");
+      if (li) elegirSugerencia(Number(li.getAttribute("data-i")));
     });
     $("formBuscar").addEventListener("submit", function (e) {
       e.preventDefault();
+      clearTimeout(tBuscar);
+      estado.busqueda = buscar.value;
+      estado.visibles = POR_PAGINA;
+      if (estado.cargado) pintarCatalogo();
+      actualizarUrl();
+      cerrarSugerencias();
       buscar.blur();
       irAlCatalogo();
     });
+
+    // Cuadros, orden y disponibles
+    $("cuadros").addEventListener("click", function (e) {
+      var b = e.target.closest(".cuadro");
+      if (b) elegirGrupo(b.getAttribute("data-grupo"), true);
+    });
+    $("orden").addEventListener("change", function (e) {
+      estado.orden = e.target.value; estado.visibles = POR_PAGINA; pintarCatalogo();
+    });
+    $("soloDisponibles").addEventListener("change", function (e) {
+      estado.soloDisponibles = e.target.checked; estado.visibles = POR_PAGINA; pintarCatalogo();
+    });
+    $("barraPedidoBoton").addEventListener("click", abrirPedido);
 
     // Chips
     $("chips").addEventListener("click", function (e) {
@@ -720,8 +1039,9 @@
       if (!b) return;
       estado.grupo = b.getAttribute("data-grupo");
       estado.visibles = POR_PAGINA;
-      document.querySelectorAll(".chip").forEach(function (c) { c.setAttribute("aria-pressed", String(c === b)); });
+      document.querySelectorAll("#chips .chip").forEach(function (c) { c.setAttribute("aria-pressed", String(c === b)); });
       pintarCatalogo();
+      actualizarUrl();
     });
 
     // Rejilla (delegación)
@@ -733,9 +1053,10 @@
       if (accion === "abrir") abrirFicha(id);
       else if (accion === "agregar") agregar(id);
       else if (accion === "reintentar") cargarCatalogo(false);
+      else if (accion === "ver-grupo") elegirGrupo(el.getAttribute("data-grupo"), true);
       else if (accion === "ver-todo") {
-        estado.grupo = "todos"; estado.busqueda = ""; buscar.value = ""; estado.visibles = POR_PAGINA;
-        pintarChips(); pintarCatalogo();
+        estado.soloDisponibles = false; $("soloDisponibles").checked = false;
+        elegirGrupo("todos", true);
       }
     });
     // Foto que no carga: se cambia por el fondo con el león.
@@ -758,7 +1079,9 @@
     ficha.addEventListener("click", function (e) {
       if (e.target === ficha) { ficha.close(); return; }
       var el = e.target.closest("[data-accion='agregar']");
-      if (el) { agregar(el.getAttribute("data-id")); ficha.close(); }
+      if (el) { agregar(el.getAttribute("data-id")); ficha.close(); return; }
+      var c = e.target.closest("[data-accion='compartir']");
+      if (c) compartir(c.getAttribute("data-id"));
     });
 
     // Pedido
@@ -819,6 +1142,20 @@
     document.querySelectorAll("dialog [data-cerrar]").forEach(function (b) {
       b.addEventListener("click", function () { b.closest("dialog").close(); });
     });
+    // Botón "atrás" del celular: cierra la ficha en vez de salir de la tienda.
+    var cierrePorHistorial = false;
+    window.addEventListener("popstate", function (e) {
+      var st = e.state;
+      if (ficha.open && !(st && st.ficha)) { cierrePorHistorial = true; ficha.close(); return; }
+      if (st && st.ficha) { abrirFicha(st.ficha, true); return; }
+      var h = leerHash();
+      if (h.p && estado.porId.has(h.p)) abrirFicha(h.p, true);
+    });
+    ficha.addEventListener("close", function () {
+      if (cierrePorHistorial) { cierrePorHistorial = false; return; }
+      if (history.state && history.state.ficha) { try { history.back(); } catch (e) { /* nada */ } }
+      else if (leerHash().p) { try { history.replaceState(null, "", urlFiltros()); } catch (e) { /* nada */ } }
+    });
     [ficha, carrito].forEach(function (d) {
       d.addEventListener("close", function () {
         if (regresoFoco && document.contains(regresoFoco) && regresoFoco.focus) regresoFoco.focus();
@@ -846,11 +1183,7 @@
     $("portadaBoton").addEventListener("click", function () {
       var g = estado.grupoBanner;
       if (!g || !estado.productos.some(function (p) { return p.grupo && p.grupo.clave === g; })) return;
-      estado.grupo = g;
-      estado.busqueda = ""; buscar.value = "";
-      estado.visibles = POR_PAGINA;
-      pintarChips();
-      pintarCatalogo();
+      elegirGrupo(g, false);
     });
 
     cargarCatalogo(false);

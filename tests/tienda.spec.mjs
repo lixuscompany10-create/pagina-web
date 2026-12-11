@@ -48,10 +48,17 @@ const total = (page) => page.locator("#totalCarrito");
 test("carga el catálogo sin errores de consola y sin salir a internet", async ({ page }) => {
   const { errores, externas } = await abrir(page, { todo: false });
   await expect(page.locator("#estadoCatalogo")).toHaveText(`${PRODUCTOS.length} productos`);
+  // Sin filtros: una fila por categoría, con hasta 8 productos cada una.
+  await expect(page.locator(".fila")).toHaveCount(7);
+  const cables = page.locator(".fila", { has: page.getByRole("heading", { name: "Accesorios para celular" }) });
+  await expect(cables.locator(".tarjeta")).toHaveCount(8);
+  await cables.getByRole("button", { name: /Ver todo en Accesorios para celular, 30 productos/ }).click();
+  await expect(page.getByRole("button", { name: "Accesorios para celular", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".tarjeta")).toHaveCount(24);
   await page.locator("#verMas").click();
-  await expect(page.locator(".tarjeta")).toHaveCount(PRODUCTOS.length);
+  await expect(page.locator(".tarjeta")).toHaveCount(30);
   await expect(page.locator("#verMas")).toBeHidden();
+  await page.getByRole("button", { name: "Todos", exact: true }).click();
   // Recorrido completo: ficha, pedido, formulario.
   await page.getByRole("button", { name: "Cámara WiFi 2K", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -65,7 +72,7 @@ test("carga el catálogo sin errores de consola y sin salir a internet", async (
 
 test("cada imagen es perezosa, asíncrona y con proporción 1:1", async ({ page }) => {
   await abrir(page);
-  const imgs = await page.locator(".rejilla img").evaluateAll((els) => els.map((i) => ({
+  const imgs = await page.locator("#rejilla img").evaluateAll((els) => els.map((i) => ({
     loading: i.loading, decoding: i.decoding, alt: i.alt, w: i.parentElement.getBoundingClientRect().width, h: i.parentElement.getBoundingClientRect().height
   })));
   expect(imgs.length).toBeGreaterThan(0);
@@ -82,7 +89,7 @@ test("tarjetas: garantía, sin foto, agotado con Avisarme", async ({ page }) => 
   await expect(tarjeta(page, "Cámara WiFi 2K").locator(".sello")).toHaveText("Garantía 1 año");
   await expect(tarjeta(page, "Audífonos inalámbricos").locator(".sello")).toHaveText("Garantía 6 meses");
   await expect(tarjeta(page, "Teclado mecánico RGB").locator(".sello")).toHaveText("Garantía 2 años");
-  await expect(tarjeta(page, "Piñata musical para niños").locator(".sello")).toHaveText("Pregunta por la garantía");
+  await expect(tarjeta(page, "Piñata musical para niños").locator(".sello-neutro")).toHaveText("Pregunta por la garantía");
   await expect(tarjeta(page, "Cámara WiFi 2K").locator(".precio")).toHaveText("$ 189.000");
 
   const sinFoto = tarjeta(page, "Parlante de mesa");
@@ -110,13 +117,13 @@ test("búsqueda sin tildes ni mayúsculas", async ({ page }) => {
   await buscar(page, "beisbolera");
   await expect(page.locator(".tarjeta-abrir")).toHaveText(["Gorra béisbolera negra"]);
   await buscar(page, "zzzz");
-  await expect(page.locator(".rejilla-mensaje")).toContainText("No encontramos productos");
+  await expect(page.locator(".rejilla-mensaje")).toContainText("No encontramos «zzzz»");
 });
 
 test("chips filtran por grupo", async ({ page }) => {
   await abrir(page);
-  await page.getByRole("button", { name: "Para tu computador" }).click();
-  await expect(page.getByRole("button", { name: "Para tu computador" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Para tu computador", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Para tu computador", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".tarjeta-abrir")).toHaveText(["Teclado mecánico RGB"]);
   await page.getByRole("button", { name: "Cámaras", exact: true }).click();
   await expect(page.locator(".tarjeta-abrir")).toHaveText(["Cámara WiFi 2K", "Cámara deportiva 4K"]);
@@ -221,6 +228,142 @@ for (const ancho of [360, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 }
+
+/* ---------- Rediseño: buscar, filtrar, compartir ---------- */
+
+test("el buscador entiende sinónimos, plurales y frases", async ({ page }) => {
+  await abrir(page);
+  for (const [texto, esperado] of [
+    ["bafle", ["Parlante de mesa"]],
+    ["parlantes", ["Parlante de mesa"]],
+    ["reloj inteligente", ["Reloj inteligente deportivo"]],
+    ["audifonos bluetooth", ["Audífonos inalámbricos"]],
+    ["camaras de seguridad", ["Cámara WiFi 2K"]]
+  ]) {
+    await buscar(page, texto);
+    await expect(page.locator("#rejilla .tarjeta-abrir"), texto).toHaveText(esperado);
+  }
+  // Varias palabras sin coincidencia exacta: muestra los parecidos y lo dice.
+  await buscar(page, "teclado rosado");
+  await expect(page.locator("#estadoCatalogo")).toContainText("Nada exacto para «teclado rosado»");
+  await expect(page.locator("#rejilla .tarjeta-abrir")).toHaveText(["Teclado mecánico RGB"]);
+});
+
+test("sin resultados: sugiere categorías y pregunta por WhatsApp con lo buscado", async ({ page }) => {
+  await abrir(page);
+  await buscar(page, "patineta");
+  const msg = page.locator(".rejilla-mensaje");
+  await expect(msg).toContainText("No encontramos «patineta»");
+  const wa = await msg.getByRole("link", { name: "Pregúntanos por WhatsApp" }).getAttribute("href");
+  expect(decodeURIComponent(wa.slice(WA.length))).toBe("Hola, Lixus Company. ¿Tienen patineta?");
+  await msg.getByRole("button", { name: "Audio" }).click();
+  await expect(page.getByRole("button", { name: "Audio", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#buscar")).toHaveValue("");
+});
+
+test("sugerencias del buscador con teclado", async ({ page }) => {
+  await abrir(page);
+  await page.locator("#buscar").click();
+  await page.keyboard.type("cam");
+  const lista = page.locator("#sugerencias");
+  await expect(lista).toBeVisible();
+  await expect(page.locator("#buscar")).toHaveAttribute("aria-expanded", "true");
+  await expect(lista.getByRole("option")).toContainText(["Ver Cámaras", "Cámara WiFi 2K", "Cámara deportiva 4K"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#buscar")).toHaveAttribute("aria-activedescendant", "sug-1");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#ficha")).toBeVisible();
+  await expect(page.locator("#fichaNombre")).toHaveText("Cámara WiFi 2K");
+  await expect(lista).toBeHidden();
+});
+
+test("ordenar por precio y solo disponibles", async ({ page }) => {
+  await abrir(page);
+  await page.getByRole("button", { name: "Accesorios para celular", exact: true }).click();
+  await page.selectOption("#orden", "mayor");
+  const precios = async () => (await page.locator("#rejilla .tarjeta .precio").allTextContents()).map((s) => Number(s.replace(/\D/g, "")));
+  const disponibles = PRODUCTOS.filter((p) => p.categoria === "Cables de carga" && p.disponible).length;
+  let p = await precios();
+  const primeros = p.slice(0, disponibles > 24 ? 24 : disponibles);
+  expect(primeros).toEqual([...primeros].sort((a, b) => b - a));
+  await page.selectOption("#orden", "menor");
+  p = await precios();
+  expect(p.slice(0, 5)).toEqual([...p.slice(0, 5)].sort((a, b) => a - b));
+  await page.getByLabel("Solo disponibles").check();
+  await expect(page.locator("#estadoCatalogo")).toHaveText(`${disponibles} productos`);
+  await expect(page.locator("#rejilla .etiqueta-agotado")).toHaveCount(0);
+});
+
+test("los agotados van al final de cada fila", async ({ page }) => {
+  await abrir(page);
+  const fila = page.locator(".fila", { has: page.getByRole("heading", { name: "Accesorios para celular" }) });
+  const agotados = await fila.locator(".tarjeta").evaluateAll((els) => els.map((e) => !!e.querySelector(".etiqueta-agotado")));
+  expect(agotados).toEqual([...agotados].sort());
+});
+
+test("cuadros de categoría llevan al catálogo filtrado", async ({ page }) => {
+  await abrir(page);
+  const cuadro = page.locator("#cuadros").getByRole("button", { name: /Relojes y smartwatch/ });
+  await expect(cuadro).toContainText("1 producto");
+  await cuadro.click();
+  await expect(page.getByRole("button", { name: "Relojes y smartwatch", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#rejilla .tarjeta-abrir")).toHaveText(["Reloj inteligente deportivo"]);
+  expect(page.url()).toContain("#c=relojes-y-smartwatch");
+});
+
+test("enlaces para compartir: categoría, búsqueda y producto", async ({ page }) => {
+  await simularSupabase(page);
+  await page.goto("/#c=audio");
+  await expect(page.getByRole("button", { name: "Audio", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#rejilla .tarjeta-abrir")).toHaveText(["Audífonos inalámbricos", "Parlante de mesa"]);
+  await page.goto("/#q=pi%C3%B1ata"); await page.reload();
+  await expect(page.locator("#buscar")).toHaveValue("piñata");
+  await expect(page.locator("#rejilla .tarjeta-abrir")).toHaveText(["Piñata musical para niños"]);
+  await page.goto("/#p=" + PRODUCTOS[0].id); await page.reload();
+  await expect(page.locator("#ficha")).toBeVisible();
+  await expect(page.locator("#fichaNombre")).toHaveText("Cámara WiFi 2K");
+});
+
+test("en celular, el botón atrás cierra la ficha y no sale de la tienda", async ({ page }) => {
+  await abrir(page, { ancho: 390, alto: 844 });
+  await page.getByRole("button", { name: "Cámara WiFi 2K", exact: true }).click();
+  await expect(page.locator("#ficha")).toBeVisible();
+  expect(page.url()).toContain("#p=" + PRODUCTOS[0].id);
+  await page.goBack();
+  await expect(page.locator("#ficha")).toBeHidden();
+  expect(page.url()).toContain("localhost");
+  expect(page.url()).not.toContain("#p=");
+});
+
+test("compartir un producto copia su enlace", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await abrir(page);
+  await page.evaluate(() => { delete Navigator.prototype.share; });
+  await page.getByRole("button", { name: "Cámara WiFi 2K", exact: true }).click();
+  await page.getByRole("button", { name: "Compartir este producto" }).click();
+  await expect(page.locator("#notaFlotante")).toHaveText("Copiamos el enlace del producto.");
+  const copiado = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copiado).toMatch(new RegExp("#p=" + PRODUCTOS[0].id + "$"));
+});
+
+test("barra fija del pedido en celular, oculta en computador", async ({ page }) => {
+  await abrir(page, { ancho: 390, alto: 844 });
+  await expect(page.locator("#barraPedido")).toBeHidden();
+  await agregar(page, "Cámara WiFi 2K");
+  await agregar(page, "Audífonos inalámbricos");
+  const barra = page.locator("#barraPedido");
+  await expect(barra).toBeVisible();
+  await expect(page.locator("#barraPedidoResumen")).toHaveText("2 productos · $ 309.000");
+  // No es azul: el único relleno azul de la pantalla sigue siendo la acción principal.
+  const fondo = await page.locator("#barraPedidoBoton").evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(fondo).not.toBe("rgb(41, 98, 240)");
+  await page.locator("#barraPedidoBoton").click();
+  await expect(page.locator("#carrito")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(barra).toBeHidden();
+});
 
 /* ---------- Pedido ---------- */
 
@@ -464,14 +607,16 @@ test("el foco se ve en cada control y las áreas de toque miden 44px o más", as
   await abrir(page, { ancho: 1440 });
   const vistos = new Set();
   const fallas = [];
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 160; i++) {
     await page.keyboard.press("Tab");
     const info = await page.evaluate(() => {
       const el = document.activeElement;
       if (!el || el === document.body) return null;
       const s = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      const clave = el.id || el.getAttribute("data-id") + (el.getAttribute("data-accion") || "") || el.textContent.trim().slice(0, 40) || el.tagName;
+      // Una casilla dentro de su etiqueta se toca en toda la etiqueta.
+      const caja = (el.type === "checkbox" || el.type === "radio") && el.closest("label") ? el.closest("label") : el;
+      const r = caja.getBoundingClientRect();
+      const clave = el.id || ["data-id", "data-accion", "data-grupo"].map((a) => el.getAttribute(a)).filter(Boolean).join("|") || el.textContent.trim().slice(0, 40) || el.tagName;
       return { clave, tag: el.tagName, cls: el.className, outline: s.outlineStyle, ancho: parseFloat(s.outlineWidth), alto: r.height, anchoCaja: r.width, texto: el.textContent.trim().slice(0, 30) };
     });
     if (!info) continue;
@@ -532,7 +677,7 @@ for (const ancho of [390, 1440]) {
         window.scrollTo(0, 0);
       });
       await page.waitForLoadState("networkidle");
-      await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+      await page.waitForFunction(() => [...document.images].filter((i) => i.offsetParent).every((i) => i.complete));
       const fijo = await page.addStyleTag({ content: ".encabezado{position:relative !important}" });
       await page.screenshot({ path: fileURLToPath(new URL(`./capturas/${nombre}.png`, import.meta.url)), fullPage: true });
       await fijo.evaluate((s) => s.remove());
