@@ -34,30 +34,31 @@ window.LIXUS = {
   // Productos por tanda antes del botón "Ver más".
   POR_PAGINA: 24,
 
-  /* Chips de categoría. Cada chip agrupa una o varias categorías
+  /* Chips y cuadros de categoría. "icono" es el nombre de un ícono del
+     sprite de index.html (sin "i-"). Cada chip agrupa una o varias categorías
      de la app de inventario (se comparan sin tildes ni mayúsculas).
      Una categoría nueva que no esté en ninguna lista cae en
      "Más accesorios" hasta que la agregues aquí. */
   GRUPOS: [
-    { nombre: "Cámaras",
+    { nombre: "Cámaras", icono: "camara",
       categorias: ["Cámaras de seguridad", "Cámaras"] },
-    { nombre: "Audio",
+    { nombre: "Audio", icono: "audifonos",
       categorias: ["Audífonos", "Audífonos de cable", "Parlantes", "Micrófonos"] },
-    { nombre: "Accesorios para celular",
+    { nombre: "Accesorios para celular", icono: "celular",
       categorias: ["Cables de carga", "Cargadores de carro", "Cargadores de celulares", "Power Bank", "Trípodes", "GPS"] },
-    { nombre: "Relojes y smartwatch",
+    { nombre: "Relojes y smartwatch", icono: "reloj-pulso",
       categorias: ["Relojería", "Smart Watch"] },
-    { nombre: "Hogar",
+    { nombre: "Hogar", icono: "casa",
       categorias: ["Hogar", "Ventiladores"] },
-    { nombre: "Belleza",
+    { nombre: "Belleza", icono: "brillo",
       categorias: ["Belleza", "Máquinas de afeitar", "Planchas de cabello", "Secadores de cabello"] },
-    { nombre: "Juguetería",
+    { nombre: "Juguetería", icono: "juguete",
       categorias: ["Juguetería", "Astronauta luces"] },
-    { nombre: "Gorras y ropa",
+    { nombre: "Gorras y ropa", icono: "camisa",
       categorias: ["Gorras"] },
-    { nombre: "Para tu computador",
+    { nombre: "Para tu computador", icono: "teclado",
       categorias: ["Teclados"] },
-    { nombre: "Más accesorios", porDefecto: true,
+    { nombre: "Más accesorios", icono: "paquete", porDefecto: true,
       categorias: ["Defensa personal", "Otros accesorios"] }
   ]
 };
