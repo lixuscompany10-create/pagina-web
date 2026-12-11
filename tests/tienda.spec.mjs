@@ -7,10 +7,10 @@ import { simularSupabase, PRODUCTOS } from "./simulador.mjs";
 const WA = "https://wa.me/573012521698?text=";
 
 /** Abre la tienda con el simulador, junta errores de consola y captura window.open. */
-async function abrir(page, { tema = "dark", falla = false, sinStorage = false, ancho = 1280, alto = 900, todo = true } = {}) {
+async function abrir(page, { tema = "dark", falla = false, sinStorage = false, ancho = 1280, alto = 900, todo = true, contenido = {}, fallaContenido = false } = {}) {
   await page.setViewportSize({ width: ancho, height: alto });
   await page.emulateMedia({ colorScheme: tema, reducedMotion: "reduce" });
-  const externas = await simularSupabase(page, { falla });
+  const externas = await simularSupabase(page, { falla, contenido, fallaContenido });
   const errores = [];
   page.on("console", (m) => { if (m.type() === "error") errores.push(m.text()); });
   page.on("pageerror", (e) => errores.push(String(e)));
@@ -141,6 +141,86 @@ test("si Supabase falla, avisa y deja reintentar", async ({ page }) => {
   await expect(page.locator(".rejilla-mensaje")).toContainText("No pudimos cargar los productos");
   await expect(page.getByRole("button", { name: "Intentar de nuevo" })).toBeVisible();
 });
+
+/* ---------- Textos editables desde la app ---------- */
+
+const BANNER = {
+  banner_titulo: "Cámaras",
+  banner_cursiva: "con instalación",
+  banner_texto: "En Bogotá te la dejamos funcionando.",
+  banner_boton: "Ver cámaras",
+  banner_grupo: "Cámaras de seguridad",
+  banner_producto: PRODUCTOS[0].id,
+  aviso: "El 24 y 31 de diciembre abrimos hasta la 1 p. m.",
+  horario_whatsapp: "de 8 a. m. a 6 p. m."
+};
+
+test("sin textos guardados, la portada queda como siempre", async ({ page }) => {
+  const { errores } = await abrir(page, { todo: false });
+  await expect(page.locator("#tituloPortada")).toHaveText("Tecnología y estilo, con garantía.");
+  await expect(page.locator("#portadaBoton")).toHaveText("Ver productos");
+  await expect(page.locator("#avisoTienda")).toBeHidden();
+  await expect(page.locator("#portadaFoto")).toBeHidden();
+  await expect(page.locator(".visitanos-horario")).toContainText("de 9 a. m. a 7 p. m.");
+  expect(errores).toEqual([]);
+});
+
+test("muestra el banner, el aviso y el horario guardados en la app", async ({ page }) => {
+  const { errores } = await abrir(page, { contenido: BANNER, todo: false });
+  await expect(page.locator("#tituloPortada")).toHaveText("Cámaras con instalación");
+  await expect(page.locator("#tituloPortada em")).toHaveText("con instalación");
+  await expect(page.locator("#portadaTexto")).toHaveText("En Bogotá te la dejamos funcionando.");
+  await expect(page.locator("#portadaBoton")).toHaveText("Ver cámaras");
+  await expect(page.locator("#avisoTexto")).toHaveText("El 24 y 31 de diciembre abrimos hasta la 1 p. m.");
+  await expect(page.locator("#avisoTienda")).toBeVisible();
+  await expect(page.locator(".visitanos-horario")).toContainText("de 8 a. m. a 6 p. m.");
+  await expect(page.locator("#portadaFoto")).toBeVisible();
+  await expect(page.locator("#portadaImagen")).toHaveAttribute("alt", "Cámara WiFi 2K");
+  // El botón lleva al chip de la categoría
+  await page.locator("#portadaBoton").click();
+  await expect(page.getByRole("button", { name: "Cámaras", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".tarjeta-abrir")).toHaveText(["Cámara WiFi 2K", "Cámara deportiva 4K"]);
+  // Sigue habiendo un solo relleno azul en la portada
+  expect(await page.locator("#portada .boton-primario").count()).toBe(1);
+  expect(errores).toEqual([]);
+});
+
+test("los textos de la app nunca se pintan como HTML", async ({ page }) => {
+  await abrir(page, { todo: false, contenido: {
+    banner_titulo: '<img src=x onerror="window.__xss=1">Hola',
+    aviso: "<b>negrita</b>",
+    horario_whatsapp: "<script>window.__xss=1</script>"
+  } });
+  await expect(page.locator("#tituloPortada")).toHaveText('<img src=x onerror="window.__xss=1">Hola');
+  await expect(page.locator("#avisoTexto")).toHaveText("<b>negrita</b>");
+  expect(await page.locator("#portada img:not(#portadaImagen), #avisoTienda b").count()).toBe(0);
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+});
+
+test("sin foto si el producto del banner no está en el catálogo público", async ({ page }) => {
+  await abrir(page, { todo: false, contenido: { banner_titulo: "Audio", banner_producto: "00000000-0000-4000-8000-999999999999", banner_grupo: "no existe" } });
+  await expect(page.locator("#tituloPortada")).toHaveText("Audio");
+  await expect(page.locator("#portadaFoto")).toBeHidden();
+  // Un grupo que no existe no rompe el botón: deja todos los productos
+  await page.locator("#portadaBoton").click();
+  await expect(page.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("si la función de textos no existe, la tienda sigue normal", async ({ page }) => {
+  await abrir(page, { todo: false, fallaContenido: true });
+  await expect(page.locator("#tituloPortada")).toHaveText("Tecnología y estilo, con garantía.");
+  await expect(page.locator(".tarjeta").first()).toBeVisible();
+  await agregar(page, "Cámara WiFi 2K");
+  await expect(page.locator("#contadorCarrito")).toHaveText("1");
+});
+
+for (const ancho of [360, 1440]) {
+  test(`banner con foto sin scroll horizontal a ${ancho}px`, async ({ page }) => {
+    await abrir(page, { ancho, alto: 800, contenido: BANNER, todo: false });
+    await expect(page.locator("#portadaFoto")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+}
 
 /* ---------- Pedido ---------- */
 
@@ -465,4 +545,13 @@ for (const ancho of [390, 1440]) {
       await page.screenshot({ path: fileURLToPath(new URL(`./capturas/${nombre}-ficha.png`, import.meta.url)) });
     });
   }
+}
+
+for (const ancho of [390, 1440]) {
+  test(`captura del banner editable a ${ancho}px`, async ({ page }) => {
+    mkdirSync(new URL("./capturas/", import.meta.url), { recursive: true });
+    await abrir(page, { ancho, alto: ancho === 390 ? 844 : 900, contenido: BANNER, todo: false });
+    await page.waitForFunction(() => document.getElementById("portadaImagen").complete);
+    await page.screenshot({ path: fileURLToPath(new URL(`./capturas/tienda-${ancho}-banner.png`, import.meta.url)) });
+  });
 }

@@ -123,6 +123,7 @@
     visibles: POR_PAGINA,
     cargado: false,
     ultimaCarga: 0,
+    grupoBanner: null,
     vista: "lista"
   };
 
@@ -258,11 +259,88 @@
       pintarChips();
       pintarCatalogo();
       actualizarContador();
+      aplicarFotoBanner();
       if ($("carrito").open) pintarPedido();
     }).catch(function (e) {
       console.warn("Catálogo no disponible:", e && e.message ? e.message : e);
       if (!silencioso || !estado.cargado) pintarError();
     });
+  }
+
+  /* ---------- Textos editables desde la app (función contenido_tienda) ----------
+     Banner, aviso y horario de atención. Si un texto está vacío o la función
+     no responde, la página se queda con su texto de siempre. Todo se pinta con
+     textContent: nunca como HTML. El WhatsApp y las redes no vienen de aquí. */
+  var contenido = {};
+  function textoContenido(clave) {
+    var v = contenido[clave];
+    return typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
+  }
+
+  function cargarContenido() {
+    var promesa;
+    try { promesa = obtenerCliente().rpc("contenido_tienda"); } catch (e) { return Promise.resolve(); }
+    return Promise.resolve(promesa).then(function (r) {
+      if (r.error) throw r.error;
+      contenido = r.data && typeof r.data === "object" && !Array.isArray(r.data) ? r.data : {};
+      aplicarContenido();
+    }).catch(function (e) {
+      console.warn("Textos de la tienda no disponibles:", e && e.message ? e.message : e);
+    });
+  }
+
+  // El banner puede llevar a un chip ("Audio") o a una categoría de la app ("Parlantes").
+  function grupoDelBanner(nombre) {
+    var s = sinTildes(nombre).trim();
+    if (!s) return null;
+    for (var i = 0; i < GRUPOS.length; i++) {
+      if (sinTildes(GRUPOS[i].nombre).trim() === s || GRUPOS[i].categorias.has(s)) return GRUPOS[i].clave;
+    }
+    return null;
+  }
+
+  function aplicarContenido() {
+    var aviso = textoContenido("aviso");
+    if (aviso) { $("avisoTexto").textContent = aviso; $("avisoTienda").hidden = false; }
+
+    var horario = textoContenido("horario_whatsapp");
+    if (horario) {
+      document.querySelectorAll('[data-config="HORARIO"]').forEach(function (el) { el.textContent = horario; });
+      document.querySelectorAll('[data-requiere="HORARIO"]').forEach(function (el) { el.hidden = false; });
+    }
+
+    var titulo = textoContenido("banner_titulo");
+    if (titulo) {
+      var h1 = $("tituloPortada");
+      h1.textContent = titulo;
+      var cursiva = textoContenido("banner_cursiva");
+      if (cursiva) {
+        h1.appendChild(document.createTextNode(" "));
+        var em = document.createElement("em");
+        em.textContent = cursiva;
+        h1.appendChild(em);
+      }
+      var texto = textoContenido("banner_texto");
+      if (texto) $("portadaTexto").textContent = texto;
+      var boton = textoContenido("banner_boton");
+      if (boton) $("portadaBoton").textContent = boton;
+      estado.grupoBanner = grupoDelBanner(textoContenido("banner_grupo"));
+    }
+    aplicarFotoBanner();
+  }
+
+  // La foto solo sale si el producto está en el catálogo público y tiene foto.
+  function aplicarFotoBanner() {
+    var id = textoContenido("banner_producto");
+    if (!textoContenido("banner_titulo") || !id || !estado.cargado) return;
+    var p = estado.porId.get(id);
+    if (!p || !p.foto) return;
+    var img = $("portadaImagen");
+    img.src = p.foto;
+    img.alt = p.nombre;
+    img.onerror = function () { $("portadaFoto").hidden = true; $("portada").classList.remove("con-foto"); };
+    $("portadaFoto").hidden = false;
+    $("portada").classList.add("con-foto");
   }
 
   function filtrados() {
@@ -764,7 +842,19 @@
       }
     });
 
+    // Botón del banner: si lleva a una categoría con productos, deja ese chip elegido.
+    $("portadaBoton").addEventListener("click", function () {
+      var g = estado.grupoBanner;
+      if (!g || !estado.productos.some(function (p) { return p.grupo && p.grupo.clave === g; })) return;
+      estado.grupo = g;
+      estado.busqueda = ""; buscar.value = "";
+      estado.visibles = POR_PAGINA;
+      pintarChips();
+      pintarCatalogo();
+    });
+
     cargarCatalogo(false);
+    cargarContenido();
   }
 
   // Para las pruebas automáticas.

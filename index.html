@@ -104,12 +104,19 @@
 </header>
 
 <main id="inicio">
-  <section class="portada" aria-labelledby="tituloPortada">
-    <div class="contenedor">
+  <!-- Aviso corto: se escribe desde la app de inventario (Tienda web). Vacío = oculto. -->
+  <div class="aviso-tienda" id="avisoTienda" hidden>
+    <div class="contenedor"><p id="avisoTexto" role="status"></p></div>
+  </div>
+
+  <section class="portada" id="portada" aria-labelledby="tituloPortada">
+    <div class="contenedor portada-rejilla">
+     <div class="portada-cuerpo">
+      <!-- Si en la app hay un banner, la tienda cambia título, texto y botón. Si no, queda esta portada. -->
       <h1 id="tituloPortada" class="display">Tecnología y estilo, <em>con garantía</em>.</h1>
-      <p class="portada-texto">Cámaras con instalación en Bogotá, audio, relojes y accesorios. Te enviamos la factura con la garantía de cada producto, al instante por WhatsApp.</p>
+      <p class="portada-texto" id="portadaTexto">Cámaras con instalación en Bogotá, audio, relojes y accesorios. Te enviamos la factura con la garantía de cada producto, al instante por WhatsApp.</p>
       <div class="acciones">
-        <a class="boton boton-primario" href="#catalogo">Ver productos</a>
+        <a class="boton boton-primario" href="#catalogo" id="portadaBoton">Ver productos</a>
         <a class="boton boton-secundario" data-wa href="#" target="_blank" rel="noopener">
           <svg class="ic" aria-hidden="true"><use href="#i-mensaje"/></svg>Escríbenos por WhatsApp
         </a>
@@ -118,6 +125,10 @@
         <svg class="ic" aria-hidden="true"><use href="#i-ubicacion"/></svg>
         <span>Local 103, Centro Comercial Roncador y Quitasueño. San Andresito de la 38, Bogotá. Envíos a todo el país.</span>
       </p>
+     </div>
+      <figure class="portada-foto" id="portadaFoto" hidden>
+        <img id="portadaImagen" alt="" width="640" height="640" decoding="async">
+      </figure>
     </div>
   </section>
 

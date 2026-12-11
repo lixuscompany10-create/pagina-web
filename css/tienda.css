@@ -111,6 +111,18 @@ button,input,textarea{font:inherit;color:inherit}
 .portada .boton-secundario{color:var(--lx-blanco)}
 .portada .boton-secundario:hover{background:color-mix(in srgb,var(--lx-blanco) 10%,transparent)}
 .portada .acciones .boton{flex:1 1 auto}
+/* Banner editable desde la app: foto del producto al lado del texto */
+/* En celular la foto va arriba del título y pequeña, para no empujar los productos */
+.portada.con-foto .portada-rejilla{display:flex;flex-direction:column}
+.portada-foto{order:-1;margin:0 0 var(--lx-espacio-6);width:160px}
+.portada-foto img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:var(--lx-radio-lg);background:var(--lx-hielo)}
+@media(min-width:768px){
+ .portada.con-foto .portada-rejilla{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--lx-espacio-12);align-items:center}
+ .portada.con-foto .portada-foto{order:0;margin:0;width:auto}
+}
+/* Aviso corto arriba de la portada */
+.aviso-tienda{background:var(--lx-fondo-elevado);border-bottom:1px solid var(--lx-linea);color:var(--lx-texto)}
+.aviso-tienda p{margin:0;padding-block:var(--lx-espacio-3);font:600 14px/20px var(--lx-font-sans);text-align:center}
 .portada-dato{display:flex;align-items:flex-start;gap:var(--lx-espacio-2);margin-top:var(--lx-espacio-8);max-width:40em;color:var(--lx-hielo);font:500 13px/20px var(--lx-font-sans)}
 .portada-dato .ic{width:20px;height:20px}
 @media(min-width:768px){
