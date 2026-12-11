@@ -17,8 +17,8 @@
 -- ------------------------------------------------------------
 -- 1. Descripción pública del producto
 --    Vacía por defecto. Mientras esté vacía, la ficha del producto
---    no muestra descripción. La app de inventario la ignora: no la
---    lee para nada ni la pide al guardar un producto.
+--    no muestra descripción. Se escribe en la app de inventario, en
+--    el campo "Descripción para la tienda web" de cada producto.
 --    Ojo: NO usamos la columna "notas", porque es de uso interno.
 -- ------------------------------------------------------------
 alter table public.productos

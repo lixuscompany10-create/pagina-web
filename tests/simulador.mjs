@@ -25,7 +25,7 @@ export const PRODUCTOS = [
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
 
-export async function simularSupabase(page, { productos = PRODUCTOS, falla = false } = {}) {
+export async function simularSupabase(page, { productos = PRODUCTOS, falla = false, contenido = {}, fallaContenido = false } = {}) {
   const externas = [];
   // Cualquier otra salida a internet se bloquea y se anota.
   await page.route(/^https?:\/\/(?!localhost)/, (r) => { externas.push(r.request().url()); return r.abort(); });
@@ -37,6 +37,12 @@ export async function simularSupabase(page, { productos = PRODUCTOS, falla = fal
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
     if (falla) return r.fulfill({ status: 500, contentType: "application/json", headers: CORS, body: '{"message":"fallo simulado"}' });
     return r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(productos) });
+  });
+  // Textos editables desde la app (banner, aviso, horario).
+  await page.route(/\/rest\/v1\/rpc\/contenido_tienda/, (r) => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
+    if (fallaContenido) return r.fulfill({ status: 404, contentType: "application/json", headers: CORS, body: '{"code":"PGRST202","message":"no existe"}' });
+    return r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(contenido) });
   });
   return externas;
 }
