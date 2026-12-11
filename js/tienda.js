@@ -131,6 +131,59 @@
     vista: "lista"
   };
 
+  /* ---------- Registro en Supabase (sql/tienda-pedidos.sql) ----------
+     - El pedido enviado se guarda para seguirlo en la app de inventario
+       (nombre, ciudad, productos y cómo se entrega y se paga; la nota no).
+     - Contadores anónimos: visitas, productos vistos y agregados, carritos,
+       formularios y búsquedas sin resultado. Sin cookies ni identificadores.
+       Si el navegador pide no ser rastreado, no se cuenta nada.
+     Nada de esto detiene la tienda: si falla, la compra sigue igual. */
+  function llamarRpc(nombre, cuerpo) {
+    if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY || !window.fetch) return;
+    try {
+      fetch(C.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/" + nombre, {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY },
+        body: JSON.stringify(cuerpo)
+      }).catch(function () { /* sin conexión: no pasa nada */ });
+    } catch (e) { /* nada */ }
+  }
+
+  var NO_CONTAR = navigator.globalPrivacyControl === true || navigator.doNotTrack === "1";
+  var eventos = [], tEventos = 0;
+  function enviarEventos() {
+    clearTimeout(tEventos);
+    if (!eventos.length) return;
+    llamarRpc("registrar_eventos_tienda", { p_eventos: eventos.splice(0, 30) });
+  }
+  function contar(tipo, clave) {
+    if (NO_CONTAR) return;
+    eventos.push(clave ? { t: tipo, c: String(clave) } : { t: tipo });
+    if (eventos.length >= 20) enviarEventos();
+    else { clearTimeout(tEventos); tEventos = setTimeout(enviarEventos, 10000); }
+  }
+  // Una sola vez por visita (si sessionStorage no está, una vez por página).
+  var yaContado = {};
+  function contarUnaVez(tipo) {
+    if (yaContado[tipo]) return;
+    yaContado[tipo] = true;
+    try {
+      var k = "lixus.contado." + tipo;
+      if (window.sessionStorage.getItem(k)) return;
+      window.sessionStorage.setItem(k, "1");
+    } catch (e) { /* sin sessionStorage */ }
+    contar(tipo);
+  }
+
+  function registrarPedido(d) {
+    llamarRpc("registrar_pedido_web", { p_pedido: {
+      ref: d.ref, nombre: unaLinea(d.nombre).slice(0, 80), ciudad: unaLinea(d.ciudad).slice(0, 60),
+      entrega: d.entrega, pago: d.pago, instalacion: d.instalacion,
+      lineas: d.lineas.map(function (l) { return { id: l.id, cantidad: l.cantidad }; })
+    } });
+  }
+
   /* ---------- Pedido en localStorage (con respaldo en memoria) ---------- */
   var CLAVE_PEDIDO = "lixus.tienda.pedido.v1";
   var pedido = leerPedido();
@@ -179,6 +232,8 @@
     var p = estado.porId.get(id);
     if (!p || !p.disponible) return;
     var l = pedido.find(function (x) { return x.id === id; });
+    contar("agregar", id);
+    if (!lineasValidas().length) contarUnaVez("carrito");
     if (l) {
       if (l.cantidad >= MAX_UNIDADES) { mostrarNota("Para más de " + MAX_UNIDADES + " unidades, escríbenos por WhatsApp."); return; }
       l.cantidad += 1;
@@ -600,6 +655,7 @@
     if (!desdeHistorial) {
       try { history.pushState({ ficha: id }, "", urlCon({ p: id })); } catch (e) { /* sin historial */ }
     }
+    contar("ficha", id);
     cerrarSugerencias();
     var info =
       '<div class="ficha-info">' +
@@ -768,6 +824,11 @@
       nota: $("campoNota").value
     });
     var url = enlaceWhatsApp(mensaje);
+    registrarPedido({
+      ref: ref, lineas: lineas, nombre: nombre.value, ciudad: ciudad.value, entrega: entrega, pago: pago,
+      instalacion: $("campoInstalacion").hidden ? "No aplica" : (valorRadio("instalacion") || "No")
+    });
+    enviarEventos();
     var conf = $("confirmacion");
     conf.innerHTML = "Te abrimos WhatsApp con tu pedido (ref. " + esc(ref) + "). Si no se abrió, " +
       '<a href="' + esc(url) + '" target="_blank" rel="noopener">toca aquí para enviarlo</a>.';
@@ -985,7 +1046,17 @@
 
     // Buscador
     var buscar = $("buscar"), tBuscar = 0;
+    var tSinResultado = 0, buscadas = new Set();
     buscar.addEventListener("input", function () {
+      clearTimeout(tSinResultado);
+      tSinResultado = setTimeout(function () {
+        var q = unaLinea(buscar.value).toLowerCase();
+        if (q.length < 3 || buscadas.has(q) || !estado.cargado) return;
+        var antes = estado.busqueda; estado.busqueda = q;
+        var n = filtrados();
+        estado.busqueda = antes;
+        if (!n.length || n.parecidos) { buscadas.add(q); contar("busqueda", q.slice(0, 40)); }
+      }, 1500);
       clearTimeout(tBuscar);
       tBuscar = setTimeout(function () {
         estado.busqueda = buscar.value;
@@ -1100,6 +1171,7 @@
       pintarPedido({ accion: accion, id: accion === "quitar" ? null : id });
     });
     $("continuar").addEventListener("click", function () {
+      contarUnaVez("formulario");
       estado.vista = "formulario";
       pintarPedido();
       $("campoNombre").focus();
@@ -1188,6 +1260,9 @@
 
     cargarCatalogo(false);
     cargarContenido();
+    contarUnaVez("visita");
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") enviarEventos(); });
+    window.addEventListener("pagehide", enviarEventos);
   }
 
   // Para las pruebas automáticas.

@@ -38,6 +38,16 @@ export async function simularSupabase(page, { productos = PRODUCTOS, falla = fal
     if (falla) return r.fulfill({ status: 500, contentType: "application/json", headers: CORS, body: '{"message":"fallo simulado"}' });
     return r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(productos) });
   });
+  // Pedidos y contadores anónimos (sql/tienda-pedidos.sql): se guardan para revisarlos.
+  externas.pedidos = [];
+  externas.eventos = [];
+  await page.route(/\/rest\/v1\/rpc\/(registrar_pedido_web|registrar_eventos_tienda)/, (r) => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
+    const cuerpo = JSON.parse(r.request().postData() || "{}");
+    if (/registrar_pedido_web/.test(r.request().url())) externas.pedidos.push(cuerpo.p_pedido);
+    else externas.eventos.push(...(cuerpo.p_eventos || []));
+    return r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: '{"ok":true}' });
+  });
   // Textos editables desde la app (banner, aviso, horario).
   await page.route(/\/rest\/v1\/rpc\/contenido_tienda/, (r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
