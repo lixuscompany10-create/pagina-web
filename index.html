@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="es-CO" data-theme="oscuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lixus Company · Tecnología y estilo, con garantía · Bogotá</title>
+<meta name="description" content="Lixus Company vende cámaras de seguridad con instalación en Bogotá, audio, relojes y accesorios con garantía escrita en tu factura, desde el local 103 del Centro Comercial Roncador y Quitasueño (San Andresito de la 38), con envíos a todo el país.">
+<meta name="color-scheme" content="dark light">
+<link rel="canonical" href="https://lixuscompany10-create.github.io/pagina-web/">
+
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_CO">
+<meta property="og:site_name" content="Lixus Company">
+<meta property="og:title" content="Lixus Company · Tecnología y estilo, con garantía">
+<meta property="og:description" content="Cámaras con instalación en Bogotá, audio, relojes y accesorios. Pide por WhatsApp y te llega la factura con la garantía de cada producto.">
+<meta property="og:url" content="https://lixuscompany10-create.github.io/pagina-web/">
+<meta property="og:image" content="https://lixuscompany10-create.github.io/pagina-web/img/lixus-perfil.png">
+<meta property="og:image:width" content="640">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Cabeza de león blanca de Lixus Company sobre fondo negro">
+<meta name="twitter:card" content="summary">
+
+<link rel="icon" type="image/png" href="img/lixus-perfil.png">
+<link rel="apple-touch-icon" href="img/lixus-perfil.png">
+
+<!-- Tema: el oscuro es el principal; si el sistema está en claro, se usa el claro del manual. -->
+<script>
+(function () {
+  var m = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+  function aplicar() { document.documentElement.setAttribute("data-theme", m && m.matches ? "claro" : "oscuro"); }
+  aplicar();
+  if (m && m.addEventListener) m.addEventListener("change", aplicar);
+})();
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://uiksakereonrtmhdvwyy.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="css/tienda.css">
+
+<script src="js/config.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" defer></script>
+<script src="js/tienda.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#catalogo">Ir a los productos</a>
+
+<!-- Íconos Lucide (trazo de 2px) -->
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-bolsa" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-menos" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-basura" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-campana" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-tienda" viewBox="0 0 24 24"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/></symbol>
+  <symbol id="i-camara" viewBox="0 0 24 24"><path d="M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97"/><path d="M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z"/><path d="M2 19h3.76a2 2 0 0 0 1.8-1.1L9 15"/><path d="M2 21v-4"/><path d="M7 9h.01"/></symbol>
+  <symbol id="i-asesoria" viewBox="0 0 24 24"><path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M21 16v2a4 4 0 0 1-4 4h-5"/></symbol>
+  <symbol id="i-mensaje" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-ubicacion" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-externo" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-camion" viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+  <symbol id="i-tarjeta" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-llave" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+  <symbol id="i-flecha-abajo" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-volver" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-recargar" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-enviar" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+</svg>
+
+<header class="encabezado">
+  <div class="contenedor encabezado-fila">
+    <a class="marca" href="#inicio">
+      <picture class="marca-logo">
+        <source srcset="img/lixus-logo-negro.png" media="(prefers-color-scheme: light)">
+        <img src="img/lixus-logo-blanco.png" alt="Lixus Company" width="44" height="64">
+      </picture>
+      <span class="marca-movil">
+        <picture>
+          <source srcset="img/lixus-leon-negro.png" media="(prefers-color-scheme: light)">
+          <img src="img/lixus-leon-blanco.png" alt="" width="36" height="40">
+        </picture>
+        <span class="marca-nombre">Lixus Company</span>
+      </span>
+    </a>
+
+    <form class="buscador" role="search" id="formBuscar">
+      <label class="visualmente-oculto" for="buscar">Buscar productos</label>
+      <svg class="ic buscador-ic" aria-hidden="true"><use href="#i-buscar"/></svg>
+      <input id="buscar" type="search" placeholder="Buscar productos" autocomplete="off" enterkeyhint="search" spellcheck="false">
+    </form>
+
+    <button type="button" class="boton-carrito" id="abrirCarrito" aria-haspopup="dialog" aria-label="Ver tu pedido. 0 productos">
+      <svg class="ic" aria-hidden="true"><use href="#i-bolsa"/></svg>
+      <span class="boton-carrito-texto" aria-hidden="true">Tu pedido</span>
+      <span class="contador" id="contadorCarrito" aria-hidden="true" hidden>0</span>
+    </button>
+  </div>
+</header>
+
+<main id="inicio">
+  <section class="portada" aria-labelledby="tituloPortada">
+    <div class="contenedor">
+      <h1 id="tituloPortada" class="display">Tecnología y estilo, <em>con garantía</em>.</h1>
+      <p class="portada-texto">Cámaras con instalación en Bogotá, audio, relojes y accesorios. Te enviamos la factura con la garantía de cada producto, al instante por WhatsApp.</p>
+      <div class="acciones">
+        <a class="boton boton-primario" href="#catalogo">Ver productos</a>
+        <a class="boton boton-secundario" data-wa href="#" target="_blank" rel="noopener">
+          <svg class="ic" aria-hidden="true"><use href="#i-mensaje"/></svg>Escríbenos por WhatsApp
+        </a>
+      </div>
+      <p class="portada-dato">
+        <svg class="ic" aria-hidden="true"><use href="#i-ubicacion"/></svg>
+        <span>Local 103, Centro Comercial Roncador y Quitasueño. San Andresito de la 38, Bogotá. Envíos a todo el país.</span>
+      </p>
+    </div>
+  </section>
+
+  <section class="seccion catalogo" id="catalogo" aria-labelledby="tituloCatalogo" tabindex="-1">
+    <div class="contenedor">
+      <h2 id="tituloCatalogo" class="titulo">Productos</h2>
+      <div class="chips" id="chips" role="group" aria-label="Filtrar por categoría"></div>
+      <p class="catalogo-estado" id="estadoCatalogo" role="status" aria-live="polite"></p>
+      <div class="rejilla" id="rejilla" aria-busy="true"></div>
+      <div class="catalogo-mas">
+        <button type="button" class="boton boton-secundario" id="verMas" hidden>Ver más productos</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion" id="por-que" aria-labelledby="tituloPorQue">
+    <div class="contenedor">
+      <h2 id="tituloPorQue" class="titulo">Por qué comprar en Lixus</h2>
+      <ul class="bloques">
+        <li class="bloque">
+          <svg class="ic ic-acento" aria-hidden="true"><use href="#i-escudo"/></svg>
+          <h3 class="bloque-titulo">Garantía con fecha en tu factura</h3>
+          <p>Cada producto tiene su garantía escrita, con la fecha hasta la que vale. La factura te llega por WhatsApp apenas pagas.</p>
+        </li>
+        <li class="bloque">
+          <svg class="ic ic-acento" aria-hidden="true"><use href="#i-tienda"/></svg>
+          <h3 class="bloque-titulo">Local en el San Andresito de la 38</h3>
+          <p>Centro Comercial Roncador y Quitasueño, local 103. Ven a ver el producto funcionando antes de llevarlo.</p>
+        </li>
+        <li class="bloque">
+          <svg class="ic ic-acento" aria-hidden="true"><use href="#i-camara"/></svg>
+          <h3 class="bloque-titulo">Instalación de cámaras en Bogotá</h3>
+          <p>En Bogotá te dejamos la cámara instalada y funcionando, y la ves desde el celular.</p>
+        </li>
+        <li class="bloque">
+          <svg class="ic ic-acento" aria-hidden="true"><use href="#i-asesoria"/></svg>
+          <h3 class="bloque-titulo">Te asesoramos</h3>
+          <p>Te recomendamos lo que te sirve, no lo más caro. Pregúntanos antes de comprar.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="seccion" id="como-comprar" aria-labelledby="tituloComo">
+    <div class="contenedor">
+      <h2 id="tituloComo" class="titulo">Cómo comprar</h2>
+      <ol class="pasos">
+        <li class="paso">
+          <span class="paso-numero" aria-hidden="true">1</span>
+          <h3 class="bloque-titulo">Arma tu pedido</h3>
+          <p>Agrega los productos que quieres. Tu pedido se guarda en este celular o computador.</p>
+        </li>
+        <li class="paso">
+          <span class="paso-numero" aria-hidden="true">2</span>
+          <h3 class="bloque-titulo">Envíalo por WhatsApp</h3>
+          <p>Con tu nombre, tu ciudad, cómo lo recibes y cómo pagas. Sin dirección ni documento: eso lo hablamos en el chat.</p>
+        </li>
+        <li class="paso">
+          <span class="paso-numero" aria-hidden="true">3</span>
+          <h3 class="bloque-titulo">Confirmamos, pagas y te llega la factura</h3>
+          <p>Te confirmamos el pedido y el valor del envío. Cuando pagas, te enviamos la factura con la garantía de cada producto.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="seccion" id="pagos-envios" aria-labelledby="tituloPagos">
+    <div class="contenedor">
+      <h2 id="tituloPagos" class="titulo">Pagos y envíos</h2>
+      <div class="dos-columnas">
+        <div class="tarjeta-info">
+          <h3 class="bloque-titulo"><svg class="ic ic-acento" aria-hidden="true"><use href="#i-tarjeta"/></svg>Cómo pagas</h3>
+          <ul class="lista">
+            <li><strong>En el local:</strong> efectivo o tarjeta.</li>
+            <li><strong>A distancia:</strong> Nequi, Daviplata o transferencia bancaria.</li>
+            <li><strong>Contraentrega:</strong> según la transportadora de tu ciudad. Te lo confirmamos antes de despachar.</li>
+          </ul>
+        </div>
+        <div class="tarjeta-info">
+          <h3 class="bloque-titulo"><svg class="ic ic-acento" aria-hidden="true"><use href="#i-camion"/></svg>Cómo te llega</h3>
+          <ul class="lista">
+            <li><strong>Envíos a todo el país</strong> con Servientrega, Interrapidísimo, Coordinadora o Envía.</li>
+            <li><strong>En Bogotá:</strong> domicilio propio.</li>
+            <li><strong>El envío lo paga el cliente.</strong> Te confirmamos el valor según tu ciudad antes de despachar.</li>
+            <li>El tiempo de entrega depende de tu ciudad: te decimos el que da la transportadora.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion" id="visitanos" aria-labelledby="tituloVisitanos">
+    <div class="contenedor visitanos">
+      <div>
+        <h2 id="tituloVisitanos" class="titulo">Visítanos</h2>
+        <p class="visitanos-direccion">
+          <svg class="ic ic-acento" aria-hidden="true"><use href="#i-ubicacion"/></svg>
+          <span data-config="DIRECCION">Centro Comercial Roncador y Quitasueño, local 103 (San Andresito de la 38), Bogotá</span>
+        </p>
+        <p class="texto-suave">El horario del local cambia algunos días. Escríbenos por WhatsApp antes de venir.</p>
+        <p class="visitanos-horario" data-requiere="HORARIO">
+          <svg class="ic ic-acento" aria-hidden="true"><use href="#i-reloj"/></svg>
+          <span>Te respondemos por WhatsApp <span data-config="HORARIO"></span>.</span>
+        </p>
+      </div>
+      <div class="acciones">
+        <a class="boton boton-secundario" id="enlaceMapa" href="#" target="_blank" rel="noopener">
+          <svg class="ic" aria-hidden="true"><use href="#i-externo"/></svg>Ver en Google Maps
+        </a>
+        <a class="boton boton-secundario" data-wa href="#" target="_blank" rel="noopener">
+          <svg class="ic" aria-hidden="true"><use href="#i-mensaje"/></svg>Escríbenos por WhatsApp
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion" id="preguntas" aria-labelledby="tituloPreguntas">
+    <div class="contenedor">
+      <h2 id="tituloPreguntas" class="titulo">Preguntas frecuentes</h2>
+      <div class="preguntas">
+        <details>
+          <summary>¿Hacen envíos a mi ciudad?<svg class="ic" aria-hidden="true"><use href="#i-flecha-abajo"/></svg></summary>
+          <p>Sí, a todo el país con Servientrega, Interrapidísimo, Coordinadora o Envía. En Bogotá tenemos domicilio propio. El envío lo pagas tú: te confirmamos el valor según tu ciudad antes de despachar, y el número de guía el día del despacho.</p>
+        </details>
+        <details>
+          <summary>¿Puedo pagar contraentrega?<svg class="ic" aria-hidden="true"><use href="#i-flecha-abajo"/></svg></summary>
+          <p>Sí, si la transportadora hace contraentrega en tu ciudad. Te lo confirmamos antes de despachar.</p>
+        </details>
+        <details>
+          <summary>¿Instalan las cámaras?<svg class="ic" aria-hidden="true"><use href="#i-flecha-abajo"/></svg></summary>
+          <p>Sí. Instalamos las cámaras de seguridad dentro de Bogotá. Te confirmamos el valor de la instalación por WhatsApp.</p>
+        </details>
+        <details>
+          <summary>¿Cómo reclamo la garantía?<svg class="ic" aria-hidden="true"><use href="#i-flecha-abajo"/></svg></summary>
+          <p>Escríbenos por WhatsApp con una foto o un video de la falla y tu número de factura. Te decimos cómo lo solucionamos con tu garantía.</p>
+        </details>
+        <details>
+          <summary>¿Puedo retractarme de una compra a distancia?<svg class="ic" aria-hidden="true"><use href="#i-flecha-abajo"/></svg></summary>
+          <p>Sí. En las compras a distancia tienes 5 días hábiles para retractarte, con algunas excepciones (Ley 1480 de 2011, artículo 47). Escríbenos por WhatsApp y te explicamos cómo hacerlo.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="contenedor pie-fila">
+    <div class="pie-marca">
+      <picture>
+        <source srcset="img/lixus-logo-negro.png" media="(prefers-color-scheme: light)">
+        <img src="img/lixus-logo-blanco.png" alt="Lixus Company" width="44" height="64" loading="lazy" decoding="async">
+      </picture>
+      <p class="pie-linea">Tecnología y estilo, con garantía.</p>
+    </div>
+    <ul class="pie-redes" id="redes" aria-label="Redes de Lixus"></ul>
+    <p class="pie-direccion" data-config="DIRECCION">Centro Comercial Roncador y Quitasueño, local 103 (San Andresito de la 38), Bogotá</p>
+  </div>
+  <div class="contenedor">
+    <p class="pie-legal">© Lixus Company</p>
+  </div>
+</footer>
+
+<!-- Ficha del producto -->
+<dialog class="ventana ficha" id="ficha" aria-labelledby="fichaNombre">
+  <button type="button" class="boton-icono ventana-cerrar" data-cerrar aria-label="Cerrar la ficha">
+    <svg class="ic" aria-hidden="true"><use href="#i-cerrar"/></svg>
+  </button>
+  <div class="ficha-contenido" id="fichaContenido"></div>
+</dialog>
+
+<!-- Pedido -->
+<dialog class="ventana panel" id="carrito" aria-labelledby="carritoTitulo">
+  <div class="panel-cabecera">
+    <button type="button" class="boton-icono" id="volverLista" aria-label="Volver a tu pedido" hidden>
+      <svg class="ic" aria-hidden="true"><use href="#i-volver"/></svg>
+    </button>
+    <h2 class="titulo panel-titulo" id="carritoTitulo">Tu pedido</h2>
+    <button type="button" class="boton-icono" data-cerrar aria-label="Cerrar tu pedido">
+      <svg class="ic" aria-hidden="true"><use href="#i-cerrar"/></svg>
+    </button>
+  </div>
+
+  <div class="panel-cuerpo" id="vistaLista">
+    <ul class="lineas" id="lineas"></ul>
+    <div class="vacio" id="carritoVacio" hidden>
+      <p>Tu pedido está vacío.</p>
+      <button type="button" class="boton boton-secundario" data-ir-catalogo>Ver productos</button>
+    </div>
+  </div>
+
+  <form class="panel-cuerpo formulario" id="formPedido" novalidate hidden>
+    <div class="campo">
+      <label for="campoNombre">Nombre</label>
+      <input id="campoNombre" name="nombre" type="text" autocomplete="given-name" required maxlength="60" aria-describedby="errorNombre">
+      <p class="campo-error" id="errorNombre" hidden>Escribe tu nombre.</p>
+    </div>
+    <div class="campo">
+      <label for="campoCiudad">Ciudad</label>
+      <input id="campoCiudad" name="ciudad" type="text" autocomplete="address-level2" required maxlength="60" aria-describedby="errorCiudad">
+      <p class="campo-error" id="errorCiudad" hidden>Escribe tu ciudad.</p>
+    </div>
+
+    <fieldset class="campo" aria-describedby="errorEntrega">
+      <legend>Cómo lo recibes</legend>
+      <label class="opcion"><input type="radio" name="entrega" value="Recojo en el local"><span>Recojo en el local</span></label>
+      <label class="opcion"><input type="radio" name="entrega" value="Domicilio en Bogotá"><span>Domicilio en Bogotá</span></label>
+      <label class="opcion"><input type="radio" name="entrega" value="Envío a otra ciudad"><span>Envío a otra ciudad</span></label>
+      <p class="campo-error" id="errorEntrega" hidden>Elige cómo lo recibes.</p>
+    </fieldset>
+
+    <fieldset class="campo" aria-describedby="errorPago">
+      <legend>Cómo pagas</legend>
+      <label class="opcion"><input type="radio" name="pago" value="Efectivo en el local"><span>Efectivo en el local</span></label>
+      <label class="opcion"><input type="radio" name="pago" value="Tarjeta en el local"><span>Tarjeta en el local</span></label>
+      <label class="opcion"><input type="radio" name="pago" value="Nequi"><span>Nequi</span></label>
+      <label class="opcion"><input type="radio" name="pago" value="Daviplata"><span>Daviplata</span></label>
+      <label class="opcion"><input type="radio" name="pago" value="Transferencia"><span>Transferencia</span></label>
+      <label class="opcion" id="opcionContraentrega" hidden><input type="radio" name="pago" value="Contraentrega"><span>Contraentrega <small>Según la transportadora de tu ciudad.</small></span></label>
+      <p class="campo-error" id="errorPago" hidden>Elige cómo pagas.</p>
+    </fieldset>
+
+    <fieldset class="campo" id="campoInstalacion" hidden>
+      <legend>Instalación de cámaras</legend>
+      <p class="campo-ayuda">En Bogotá te dejamos las cámaras instaladas. Te confirmamos el valor.</p>
+      <label class="opcion"><input type="radio" name="instalacion" value="Sí"><span>Sí, quiero la instalación</span></label>
+      <label class="opcion"><input type="radio" name="instalacion" value="No" checked><span>No, gracias</span></label>
+    </fieldset>
+
+    <div class="campo">
+      <label for="campoNota">Nota <span class="texto-suave">(opcional)</span></label>
+      <textarea id="campoNota" name="nota" rows="3" maxlength="300"></textarea>
+    </div>
+  </form>
+
+  <div class="panel-pie" id="carritoPie">
+    <div class="total">
+      <span>Total productos</span>
+      <span class="precio" id="totalCarrito">$ 0</span>
+    </div>
+    <p class="nota-envio">El envío lo paga el cliente. Te confirmamos el valor según tu ciudad.</p>
+    <button type="button" class="boton boton-primario boton-ancho" id="continuar">Continuar con el pedido</button>
+    <button type="submit" form="formPedido" class="boton boton-primario boton-ancho" id="enviarPedido" data-requiere="WHATSAPP_NUMERO" hidden>
+      <svg class="ic" aria-hidden="true"><use href="#i-enviar"/></svg>Enviar pedido por WhatsApp
+    </button>
+    <p class="nota-envio" id="sinWhatsapp" hidden>Por ahora haz tu pedido en el local.</p>
+    <div class="confirmacion" id="confirmacion" role="status" hidden></div>
+    <button type="button" class="boton boton-fantasma boton-ancho" id="vaciar">Vaciar pedido</button>
+    <div class="confirmar-vaciar" id="confirmarVaciar" hidden>
+      <p>¿Quitas todos los productos de tu pedido?</p>
+      <div class="acciones">
+        <button type="button" class="boton boton-secundario" id="vaciarSi">Sí, vaciar</button>
+        <button type="button" class="boton boton-fantasma" id="vaciarNo">No</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<div class="nota-flotante" id="notaFlotante" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "lixus-tienda-pruebas",
+  "private": true,
+  "description": "Pruebas de la tienda web con Playwright contra un Supabase simulado. No forman parte de la página publicada.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "servidor": "node servidor.mjs 4173"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@supabase/supabase-js": "2.120.0"
+  }
+}

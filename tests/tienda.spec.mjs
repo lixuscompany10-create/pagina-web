@@ -1,0 +1,468 @@
+// Pruebas de la tienda web de Lixus Company (Playwright + Supabase simulado).
+import { test, expect } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { simularSupabase, PRODUCTOS } from "./simulador.mjs";
+
+const WA = "https://wa.me/573012521698?text=";
+
+/** Abre la tienda con el simulador, junta errores de consola y captura window.open. */
+async function abrir(page, { tema = "dark", falla = false, sinStorage = false, ancho = 1280, alto = 900, todo = true } = {}) {
+  await page.setViewportSize({ width: ancho, height: alto });
+  await page.emulateMedia({ colorScheme: tema, reducedMotion: "reduce" });
+  const externas = await simularSupabase(page, { falla });
+  const errores = [];
+  page.on("console", (m) => { if (m.type() === "error") errores.push(m.text()); });
+  page.on("pageerror", (e) => errores.push(String(e)));
+  await page.addInitScript(() => {
+    window.__abiertos = [];
+    window.open = (u) => { window.__abiertos.push(u); return { opener: null }; };
+  });
+  if (sinStorage) {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Bloqueado", "SecurityError"); } });
+    });
+  }
+  await page.goto("/");
+  if (!falla) await expect(page.locator(".tarjeta:not(.esqueleto)").first()).toBeVisible();
+  // Con 38 productos ficticios, el resto aparece con "Ver más".
+  if (!falla && todo && await page.locator("#verMas").isVisible()) {
+    await page.locator("#verMas").click();
+    await expect(page.locator("#verMas")).toBeHidden();
+  }
+  return { errores, externas };
+}
+
+const tarjeta = (page, nombre) => page.locator(".tarjeta", { has: page.getByRole("button", { name: nombre, exact: true }) });
+async function agregar(page, nombre) {
+  await tarjeta(page, nombre).getByRole("button", { name: `Agregar ${nombre} a tu pedido` }).click();
+}
+async function buscar(page, texto) {
+  await page.fill("#buscar", texto);
+  await page.waitForTimeout(250);
+}
+const total = (page) => page.locator("#totalCarrito");
+
+/* ---------- Catálogo ---------- */
+
+test("carga el catálogo sin errores de consola y sin salir a internet", async ({ page }) => {
+  const { errores, externas } = await abrir(page, { todo: false });
+  await expect(page.locator("#estadoCatalogo")).toHaveText(`${PRODUCTOS.length} productos`);
+  await expect(page.locator(".tarjeta")).toHaveCount(24);
+  await page.locator("#verMas").click();
+  await expect(page.locator(".tarjeta")).toHaveCount(PRODUCTOS.length);
+  await expect(page.locator("#verMas")).toBeHidden();
+  // Recorrido completo: ficha, pedido, formulario.
+  await page.getByRole("button", { name: "Cámara WiFi 2K", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await agregar(page, "Cámara WiFi 2K");
+  await page.locator("#abrirCarrito").click();
+  await page.locator("#continuar").click();
+  await page.keyboard.press("Escape");
+  expect(errores).toEqual([]);
+  expect(externas).toEqual([]);
+});
+
+test("cada imagen es perezosa, asíncrona y con proporción 1:1", async ({ page }) => {
+  await abrir(page);
+  const imgs = await page.locator(".rejilla img").evaluateAll((els) => els.map((i) => ({
+    loading: i.loading, decoding: i.decoding, alt: i.alt, w: i.parentElement.getBoundingClientRect().width, h: i.parentElement.getBoundingClientRect().height
+  })));
+  expect(imgs.length).toBeGreaterThan(0);
+  for (const i of imgs) {
+    expect(i.loading).toBe("lazy");
+    expect(i.decoding).toBe("async");
+    expect(i.alt.length).toBeGreaterThan(0);
+    expect(Math.abs(i.w - i.h)).toBeLessThan(1);
+  }
+});
+
+test("tarjetas: garantía, sin foto, agotado con Avisarme", async ({ page }) => {
+  await abrir(page);
+  await expect(tarjeta(page, "Cámara WiFi 2K").locator(".sello")).toHaveText("Garantía 1 año");
+  await expect(tarjeta(page, "Audífonos inalámbricos").locator(".sello")).toHaveText("Garantía 6 meses");
+  await expect(tarjeta(page, "Teclado mecánico RGB").locator(".sello")).toHaveText("Garantía 2 años");
+  await expect(tarjeta(page, "Piñata musical para niños").locator(".sello")).toHaveText("Pregunta por la garantía");
+  await expect(tarjeta(page, "Cámara WiFi 2K").locator(".precio")).toHaveText("$ 189.000");
+
+  const sinFoto = tarjeta(page, "Parlante de mesa");
+  await expect(sinFoto.locator(".foto-vacia")).toHaveCount(1);
+  await expect(sinFoto.locator("img")).toHaveCount(0);
+
+  const agotado = tarjeta(page, "Reloj inteligente deportivo");
+  await expect(agotado.locator(".etiqueta-agotado")).toHaveText("Agotado");
+  await expect(agotado.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
+  const avisar = agotado.getByRole("link", { name: "Avisarme cuando llegue Reloj inteligente deportivo" });
+  await expect(avisar).toHaveText("Avisarme");
+  const href = await avisar.getAttribute("href");
+  expect(href.startsWith(WA)).toBe(true);
+  expect(decodeURIComponent(href.slice(WA.length))).toBe("Hola, Lixus Company. Quiero que me avisen cuando llegue: Reloj inteligente deportivo.");
+});
+
+test("búsqueda sin tildes ni mayúsculas", async ({ page }) => {
+  await abrir(page);
+  await buscar(page, "camara");
+  await expect(page.locator(".tarjeta-abrir")).toHaveText(["Cámara WiFi 2K", "Cámara deportiva 4K"]);
+  await buscar(page, "PIÑATA");
+  await expect(page.locator(".tarjeta-abrir")).toHaveText(["Piñata musical para niños"]);
+  await buscar(page, "pinata");
+  await expect(page.locator(".tarjeta-abrir")).toHaveText(["Piñata musical para niños"]);
+  await buscar(page, "beisbolera");
+  await expect(page.locator(".tarjeta-abrir")).toHaveText(["Gorra béisbolera negra"]);
+  await buscar(page, "zzzz");
+  await expect(page.locator(".rejilla-mensaje")).toContainText("No encontramos productos");
+});
+
+test("chips filtran por grupo", async ({ page }) => {
+  await abrir(page);
+  await page.getByRole("button", { name: "Para tu computador" }).click();
+  await expect(page.getByRole("button", { name: "Para tu computador" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".tarjeta-abrir")).toHaveText(["Teclado mecánico RGB"]);
+  await page.getByRole("button", { name: "Cámaras", exact: true }).click();
+  await expect(page.locator(".tarjeta-abrir")).toHaveText(["Cámara WiFi 2K", "Cámara deportiva 4K"]);
+});
+
+test("ficha: instalación solo en cámaras de seguridad", async ({ page }) => {
+  await abrir(page);
+  await page.getByRole("button", { name: "Cámara WiFi 2K", exact: true }).click();
+  const ficha = page.locator("#ficha");
+  await expect(ficha).toBeVisible();
+  await expect(ficha).toContainText("En Bogotá te la dejamos instalada.");
+  await expect(ficha).toContainText("La ves desde el celular, de día y de noche.");
+  await expect(ficha.getByRole("button", { name: "Agregar al pedido" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Cámara WiFi 2K", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Cámara deportiva 4K", exact: true }).click();
+  await expect(ficha).not.toContainText("te la dejamos instalada");
+});
+
+test("si Supabase falla, avisa y deja reintentar", async ({ page }) => {
+  await abrir(page, { falla: true });
+  await expect(page.locator(".rejilla-mensaje")).toContainText("No pudimos cargar los productos");
+  await expect(page.getByRole("button", { name: "Intentar de nuevo" })).toBeVisible();
+});
+
+/* ---------- Pedido ---------- */
+
+test("el total cuadra al sumar, restar y quitar", async ({ page }) => {
+  await abrir(page);
+  await agregar(page, "Cámara WiFi 2K");
+  await agregar(page, "Audífonos inalámbricos");
+  await page.locator("#abrirCarrito").click();
+  await expect(total(page)).toHaveText("$ 309.000");
+  await page.getByRole("button", { name: "Agregar una unidad de Audífonos inalámbricos" }).click();
+  await expect(total(page)).toHaveText("$ 429.000");
+  await expect(page.locator("#contadorCarrito")).toHaveText("3");
+  await page.getByRole("button", { name: "Quitar una unidad de Audífonos inalámbricos" }).click();
+  await expect(total(page)).toHaveText("$ 309.000");
+  await page.getByRole("button", { name: "Quitar Cámara WiFi 2K del pedido" }).click();
+  await expect(total(page)).toHaveText("$ 120.000");
+  await expect(page.locator("#contadorCarrito")).toHaveText("1");
+  await page.getByRole("button", { name: "Quitar Audífonos inalámbricos del pedido" }).click();
+  await expect(page.locator("#carritoVacio")).toBeVisible();
+  await expect(page.locator("#contadorCarrito")).toBeHidden();
+});
+
+test("el pedido sobrevive a una recarga", async ({ page }) => {
+  await abrir(page);
+  await agregar(page, "Piñata musical para niños");
+  await agregar(page, "Piñata musical para niños");
+  await page.reload();
+  await expect(page.locator(".tarjeta:not(.esqueleto)").first()).toBeVisible();
+  await expect(page.locator("#contadorCarrito")).toHaveText("2");
+  await page.locator("#abrirCarrito").click();
+  await expect(total(page)).toHaveText("$ 90.000");
+  // Vaciar pide confirmación.
+  await page.locator("#vaciar").click();
+  await page.locator("#vaciarSi").click();
+  await expect(page.locator("#carritoVacio")).toBeVisible();
+});
+
+test("funciona aunque localStorage falle", async ({ page }) => {
+  const { errores } = await abrir(page, { sinStorage: true });
+  await agregar(page, "Audífonos inalámbricos");
+  await expect(page.locator("#contadorCarrito")).toHaveText("1");
+  await page.locator("#abrirCarrito").click();
+  await expect(total(page)).toHaveText("$ 120.000");
+  expect(errores).toEqual([]);
+});
+
+test("contraentrega e instalación aparecen solo cuando corresponde", async ({ page }) => {
+  await abrir(page);
+  const contra = page.locator("#opcionContraentrega");
+  const inst = page.locator("#campoInstalacion");
+  const entrega = (v) => page.locator(`#formPedido input[name="entrega"][value="${v}"]`).check();
+
+  // Sin cámaras: nunca hay instalación.
+  await agregar(page, "Audífonos inalámbricos");
+  await page.locator("#abrirCarrito").click();
+  await page.locator("#continuar").click();
+  await expect(contra).toBeHidden();
+  await entrega("Recojo en el local");
+  await expect(contra).toBeHidden();
+  await entrega("Domicilio en Bogotá");
+  await expect(contra).toBeVisible();
+  await expect(inst).toBeHidden();
+  await entrega("Envío a otra ciudad");
+  await expect(contra).toBeVisible();
+  // Si elige contraentrega y luego recoge en el local, se desmarca.
+  await page.locator('#formPedido input[value="Contraentrega"]').check();
+  await entrega("Recojo en el local");
+  await expect(contra).toBeHidden();
+  await expect(page.locator('#formPedido input[value="Contraentrega"]')).not.toBeChecked();
+  await page.keyboard.press("Escape");
+
+  // Cámara de seguridad: instalación solo en Bogotá.
+  await agregar(page, "Cámara WiFi 2K");
+  await page.locator("#abrirCarrito").click();
+  await page.locator("#continuar").click();
+  await page.fill("#campoCiudad", "Medellín");
+  await entrega("Recojo en el local");
+  await expect(inst).toBeHidden();
+  await page.fill("#campoCiudad", "bogota");
+  await expect(inst).toBeVisible();
+  await page.fill("#campoCiudad", "Cali");
+  await entrega("Domicilio en Bogotá");
+  await expect(inst).toBeVisible();
+  await entrega("Envío a otra ciudad");
+  await expect(inst).toBeHidden();
+  await page.keyboard.press("Escape");
+
+  // Cámara deportiva (no es de seguridad): sin instalación.
+  await page.locator("#abrirCarrito").click();
+  await page.getByRole("button", { name: "Quitar Cámara WiFi 2K del pedido" }).click();
+  await page.keyboard.press("Escape");
+  await agregar(page, "Cámara deportiva 4K");
+  await page.locator("#abrirCarrito").click();
+  await page.locator("#continuar").click();
+  await entrega("Domicilio en Bogotá");
+  await expect(inst).toBeHidden();
+});
+
+test("el mensaje de WhatsApp sale idéntico al formato, con tildes y ñ bien codificadas", async ({ page }) => {
+  await abrir(page);
+  await agregar(page, "Cámara WiFi 2K");
+  await agregar(page, "Piñata musical para niños");
+  await page.locator("#abrirCarrito").click();
+  await page.getByRole("button", { name: "Agregar una unidad de Piñata musical para niños" }).click();
+  await page.locator("#continuar").click();
+
+  // Sin datos: no envía y marca los campos.
+  await page.locator("#enviarPedido").click();
+  await expect(page.locator("#errorNombre")).toBeVisible();
+  await expect(page.locator("#campoNombre")).toBeFocused();
+  expect(await page.evaluate(() => window.__abiertos.length)).toBe(0);
+
+  await page.fill("#campoNombre", "Ana María Núñez");
+  await page.locator('#formPedido input[value="Domicilio en Bogotá"]').check();
+  await expect(page.locator("#campoCiudad")).toHaveValue("Bogotá");
+  await page.locator('#formPedido input[value="Contraentrega"]').check();
+  await page.locator('#formPedido input[name="instalacion"][value="Sí"]').check();
+  await page.fill("#campoNota", "Llamar antes de subir, por favor.");
+  await page.locator("#enviarPedido").click();
+
+  const url = await page.evaluate(() => window.__abiertos[0]);
+  expect(url.startsWith(WA)).toBe(true);
+  const crudo = url.slice(WA.length);
+  expect(crudo).toContain("%C3%B1");   // ñ
+  expect(crudo).toContain("%C3%A1");   // á
+  expect(crudo).toContain("%C3%97");   // ×
+  const texto = decodeURIComponent(crudo);
+  const ref = texto.match(/\(ref\. (WEB-[A-Z0-9]{4})\)/)[1];
+  expect(ref).toMatch(/^WEB-[A-HJ-NP-Z2-9]{4}$/);
+  expect(texto).toBe([
+    `Hola, Lixus Company. Quiero hacer este pedido (ref. ${ref}):`,
+    "",
+    "1 × Cámara WiFi 2K · $ 189.000",
+    "2 × Piñata musical para niños · $ 90.000",
+    "",
+    "Total productos: $ 279.000",
+    "El envío lo pago yo según mi ciudad.",
+    "",
+    "Nombre: Ana María Núñez",
+    "Ciudad: Bogotá",
+    "Cómo lo recibo: Domicilio en Bogotá",
+    "Cómo pago: Contraentrega",
+    "Instalación de cámaras: Sí",
+    "Nota: Llamar antes de subir, por favor.",
+    "",
+    "Quedo atento a la confirmación y la factura."
+  ].join("\n"));
+  // Sin emojis.
+  expect(texto).not.toMatch(/\p{Extended_Pictographic}/u);
+  // El pedido se conserva después de enviar.
+  await expect(page.locator("#confirmacion")).toContainText(ref);
+  await expect(page.locator("#contadorCarrito")).toHaveText("3");
+});
+
+test("el formato del mensaje coincide con el ejemplo del encargo", async ({ page }) => {
+  await abrir(page);
+  const texto = await page.evaluate(() => window.LixusTienda.construirMensaje({
+    ref: "WEB-7K2P",
+    lineas: [{ cantidad: 1, nombre: "Cámara WiFi 2K", precio: 189000 }, { cantidad: 2, nombre: "Audífonos inalámbricos", precio: 120000 }],
+    nombre: "Ana", ciudad: "Medellín", entrega: "Envío a otra ciudad", pago: "Contraentrega", instalacion: "No aplica", nota: ""
+  }));
+  expect(texto).toBe(`Hola, Lixus Company. Quiero hacer este pedido (ref. WEB-7K2P):
+
+1 × Cámara WiFi 2K · $ 189.000
+2 × Audífonos inalámbricos · $ 240.000
+
+Total productos: $ 429.000
+El envío lo pago yo según mi ciudad.
+
+Nombre: Ana
+Ciudad: Medellín
+Cómo lo recibo: Envío a otra ciudad
+Cómo pago: Contraentrega
+Instalación de cámaras: No aplica
+Nota: —
+
+Quedo atento a la confirmación y la factura.`);
+  const refs = await page.evaluate(() => Array.from({ length: 500 }, () => window.LixusTienda.referencia()));
+  for (const r of refs) expect(r).toMatch(/^WEB-[A-HJ-NP-Z2-9]{4}$/);
+});
+
+/* ---------- Diseño y accesibilidad ---------- */
+
+for (const ancho of [360, 390, 768, 1024, 1440]) {
+  test(`sin scroll horizontal a ${ancho}px`, async ({ page }) => {
+    await abrir(page, { ancho, alto: 800 });
+    const sobra = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(await sobra()).toBeLessThanOrEqual(0);
+    await agregar(page, "Piñata musical para niños");
+    await page.locator("#abrirCarrito").click();
+    expect(await sobra()).toBeLessThanOrEqual(0);
+    const panel = await page.locator("#carrito").evaluate((d) => d.scrollWidth - d.clientWidth);
+    expect(panel).toBeLessThanOrEqual(0);
+  });
+}
+
+for (const tema of ["dark", "light"]) {
+  test(`contraste mínimo en el tema ${tema === "dark" ? "oscuro" : "claro"}`, async ({ page }) => {
+    await abrir(page, { tema });
+    await agregar(page, "Cámara WiFi 2K");
+    const revisar = () => page.evaluate(() => {
+      const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p[3] ?? 1 }; };
+      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const fondo = (el) => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0.5) return c; } return parse(getComputedStyle(document.body).backgroundColor); };
+      const visible = (el) => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0) return false; } return true; };
+      const fallas = [];
+      // Texto
+      document.querySelectorAll("body *:not(svg):not(svg *):not(script):not(style)").forEach((el) => {
+        const propio = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        if (!propio || !visible(el)) return;
+        const s = getComputedStyle(el);
+        const tam = parseFloat(s.fontSize), peso = Number(s.fontWeight);
+        const minimo = tam >= 24 || (tam >= 18.66 && peso >= 700) ? 3 : 4.5;
+        const r = ratio(parse(s.color), fondo(el));
+        if (r < minimo) fallas.push(`texto ${el.tagName}.${el.className} "${el.textContent.trim().slice(0, 30)}" ${r.toFixed(2)} < ${minimo}`);
+      });
+      // Bordes de controles e íconos: 3:1
+      document.querySelectorAll(".boton-secundario, .chip, .boton-icono, .boton-carrito, .buscador input, .cantidad").forEach((el) => {
+        if (!visible(el)) return;
+        const r = ratio(parse(getComputedStyle(el).borderTopColor), fondo(el.parentElement));
+        if (r < 3) fallas.push(`borde ${el.className} ${r.toFixed(2)} < 3`);
+      });
+      document.querySelectorAll("svg.ic").forEach((el) => {
+        if (!visible(el)) return;
+        const r = ratio(parse(getComputedStyle(el).color), fondo(el));
+        if (r < 3) fallas.push(`ícono ${el.parentElement.className} ${r.toFixed(2)} < 3`);
+      });
+      return fallas;
+    });
+    expect(await revisar()).toEqual([]);
+    await page.locator("#abrirCarrito").click();
+    await page.locator("#continuar").click();
+    await page.locator('#formPedido input[value="Domicilio en Bogotá"]').check();
+    expect(await revisar()).toEqual([]);
+  });
+}
+
+test("el foco se ve en cada control y las áreas de toque miden 44px o más", async ({ page }) => {
+  await abrir(page, { ancho: 1440 });
+  const vistos = new Set();
+  const fallas = [];
+  for (let i = 0; i < 120; i++) {
+    await page.keyboard.press("Tab");
+    const info = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const clave = el.id || el.getAttribute("data-id") + (el.getAttribute("data-accion") || "") || el.textContent.trim().slice(0, 40) || el.tagName;
+      return { clave, tag: el.tagName, cls: el.className, outline: s.outlineStyle, ancho: parseFloat(s.outlineWidth), alto: r.height, anchoCaja: r.width, texto: el.textContent.trim().slice(0, 30) };
+    });
+    if (!info) continue;
+    if (vistos.has(info.clave)) continue;
+    vistos.add(info.clave);
+    if (info.outline === "none" || info.ancho < 2) fallas.push(`sin foco visible: ${info.tag}.${info.cls} "${info.texto}"`);
+    const objetivo = info.cls.includes("tarjeta-abrir") || info.cls.includes("saltar") ? 0 : 44;
+    if (info.alto < objetivo) fallas.push(`área de toque ${Math.round(info.alto)}px: ${info.tag}.${info.cls} "${info.texto}"`);
+  }
+  expect(vistos.size).toBeGreaterThan(30);
+  expect(fallas).toEqual([]);
+});
+
+test("todo el pedido se puede hacer con teclado", async ({ page }) => {
+  await abrir(page);
+  await page.getByRole("button", { name: "Cámara WiFi 2K", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#ficha")).toBeVisible();
+  await page.getByRole("button", { name: "Agregar al pedido" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#ficha")).toBeHidden();
+  await page.locator("#abrirCarrito").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#carrito")).toBeVisible();
+  await page.locator("#continuar").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#campoNombre")).toBeFocused();
+  await page.keyboard.type("Luis");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Tunja");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowDown"); // Domicilio en Bogotá
+  await page.keyboard.press("ArrowDown"); // Envío a otra ciudad
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowDown"); // segunda forma de pago
+  await page.locator("#enviarPedido").focus();
+  await page.keyboard.press("Enter");
+  const url = await page.evaluate(() => window.__abiertos[0]);
+  const texto = decodeURIComponent(url.slice(WA.length));
+  expect(texto).toContain("Cómo lo recibo: Envío a otra ciudad");
+  expect(texto).toContain("Instalación de cámaras: No aplica");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#carrito")).toBeHidden();
+});
+
+/* ---------- Capturas ---------- */
+
+for (const ancho of [390, 1440]) {
+  for (const tema of ["dark", "light"]) {
+    test(`captura ${ancho}px tema ${tema === "dark" ? "oscuro" : "claro"}`, async ({ page }) => {
+      mkdirSync(new URL("./capturas/", import.meta.url), { recursive: true });
+      const nombre = `tienda-${ancho}-${tema === "dark" ? "oscuro" : "claro"}`;
+      await abrir(page, { ancho, alto: ancho === 390 ? 844 : 900, tema });
+      // Recorre la página para que carguen las fotos perezosas, y deja el
+      // encabezado en su sitio solo para la captura de página completa.
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 30)); }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForLoadState("networkidle");
+      await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+      const fijo = await page.addStyleTag({ content: ".encabezado{position:relative !important}" });
+      await page.screenshot({ path: fileURLToPath(new URL(`./capturas/${nombre}.png`, import.meta.url)), fullPage: true });
+      await fijo.evaluate((s) => s.remove());
+      await agregar(page, "Cámara WiFi 2K");
+      await agregar(page, "Piñata musical para niños");
+      await page.locator("#abrirCarrito").click();
+      await page.screenshot({ path: fileURLToPath(new URL(`./capturas/${nombre}-pedido.png`, import.meta.url)) });
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Cámara WiFi 2K", exact: true }).click();
+      await page.screenshot({ path: fileURLToPath(new URL(`./capturas/${nombre}-ficha.png`, import.meta.url)) });
+    });
+  }
+}
