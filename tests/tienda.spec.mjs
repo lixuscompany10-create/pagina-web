@@ -67,7 +67,7 @@ test("carga el catálogo sin errores de consola y sin salir a internet", async (
   await page.locator("#continuar").click();
   await page.keyboard.press("Escape");
   expect(errores).toEqual([]);
-  expect(externas).toEqual([]);
+  expect([...externas]).toEqual([]);
 });
 
 test("cada imagen es perezosa, asíncrona y con proporción 1:1", async ({ page }) => {
@@ -363,6 +363,80 @@ test("barra fija del pedido en celular, oculta en computador", async ({ page }) 
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(barra).toBeHidden();
+});
+
+/* ---------- Pedidos web y contadores anónimos ---------- */
+
+test("al enviar el pedido, se guarda con nombre y ciudad, sin la nota", async ({ page }) => {
+  const { externas } = await abrir(page);
+  await agregar(page, "Cámara WiFi 2K");
+  await agregar(page, "Audífonos inalámbricos");
+  await agregar(page, "Audífonos inalámbricos");
+  await page.locator("#abrirCarrito").click();
+  await page.locator("#continuar").click();
+  await expect(page.locator(".aviso-datos")).toContainText("Guardamos tu nombre, tu ciudad y los productos");
+  await page.fill("#campoNombre", "Ana María Peña");
+  await page.fill("#campoCiudad", "Medellín");
+  await page.getByLabel("Envío a otra ciudad").check();
+  await page.getByLabel(/Contraentrega/).check();
+  await page.fill("#campoNota", "Llamar antes");
+  await page.locator("#enviarPedido").click();
+  await expect.poll(() => externas.pedidos.length).toBe(1);
+  const p = externas.pedidos[0];
+  const abierto = await page.evaluate(() => window.__abiertos[0]);
+  const ref = decodeURIComponent(abierto).match(/ref\. (WEB-[A-Z2-9]{4})/)[1];
+  expect(p).toEqual({
+    ref, nombre: "Ana María Peña", ciudad: "Medellín", entrega: "Envío a otra ciudad", pago: "Contraentrega", instalacion: "No aplica",
+    lineas: [{ id: PRODUCTOS[0].id, cantidad: 1 }, { id: PRODUCTOS[1].id, cantidad: 2 }]
+  });
+  expect(JSON.stringify(p)).not.toContain("Llamar antes");
+  // WhatsApp se abrió igual (el registro no lo frena).
+  expect(abierto.startsWith(WA)).toBe(true);
+});
+
+test("si guardar el pedido falla, WhatsApp abre igual", async ({ page }) => {
+  await abrir(page);
+  await page.route(/registrar_pedido_web/, (r) => r.fulfill({ status: 500, body: "{}" }));
+  await agregar(page, "Cámara WiFi 2K");
+  await page.locator("#abrirCarrito").click();
+  await page.locator("#continuar").click();
+  await page.fill("#campoNombre", "Ana");
+  await page.fill("#campoCiudad", "Cali");
+  await page.getByLabel("Envío a otra ciudad").check();
+  await page.getByLabel("Nequi").check();
+  await page.locator("#enviarPedido").click();
+  await expect.poll(() => page.evaluate(() => window.__abiertos.length)).toBe(1);
+  await expect(page.locator("#confirmacion")).toBeVisible();
+});
+
+test("contadores anónimos: visita, ficha, agregar, carrito, formulario y búsqueda sin resultado", async ({ page }) => {
+  const { externas } = await abrir(page);
+  await page.getByRole("button", { name: "Cámara WiFi 2K", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await agregar(page, "Cámara WiFi 2K");
+  await agregar(page, "Audífonos inalámbricos");
+  await page.fill("#buscar", "patineta");
+  await page.waitForTimeout(1800);
+  await page.locator("#abrirCarrito").click();
+  await page.locator("#continuar").click();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+  await expect.poll(() => externas.eventos.length).toBeGreaterThan(5);
+  const tipos = externas.eventos.map((e) => e.t + (e.c ? ":" + e.c : ""));
+  expect(tipos).toEqual([
+    "visita", "ficha:" + PRODUCTOS[0].id, "agregar:" + PRODUCTOS[0].id, "carrito", "agregar:" + PRODUCTOS[1].id, "busqueda:patineta", "formulario"
+  ]);
+  // Nada de datos de personas en los contadores.
+  expect(JSON.stringify(externas.eventos)).not.toMatch(/Ana|Medell|573/);
+});
+
+test("si el navegador pide no ser rastreado, no se cuenta nada", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true }));
+  const { externas } = await abrir(page);
+  await agregar(page, "Cámara WiFi 2K");
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+  await page.waitForTimeout(500);
+  expect(externas.eventos).toEqual([]);
 });
 
 /* ---------- Pedido ---------- */

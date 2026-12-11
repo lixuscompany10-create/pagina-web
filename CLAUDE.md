@@ -17,12 +17,16 @@ Lo que más se rompe:
 
 ## La tienda no expone datos internos
 
-- La tienda es pública. Solo lee dos funciones de Supabase:
+- La tienda es pública. Solo lee dos funciones de Supabase y escribe con otras dos:
   - `catalogo_publico()` (`sql/tienda-catalogo.sql`): id, nombre, precio de venta, categoría, foto, garantía, descripción pública y `disponible` (sí o no).
   - `contenido_tienda()` (`sql/tienda-contenido.sql`): banner, aviso y horario de atención que el administrador escribe en la app (sección "Tienda web"). Se guardan con `guardar_contenido_tienda()`, que comprueba la contraseña de administrador en el servidor. Se pintan siempre como texto, nunca como HTML.
+- Escribe solo con `sql/tienda-pedidos.sql`:
+  - `registrar_pedido_web()`: guarda el pedido enviado (referencia, nombre, ciudad, cómo lo recibe, cómo paga, instalación, productos y cantidades). Nombre y precio de cada producto los toma el servidor del inventario. La nota del cliente no se guarda.
+  - `registrar_eventos_tienda()`: contadores anónimos por día (visitas, fichas vistas, agregados, carritos, formularios, búsquedas sin resultado). Sin IP, cookies ni identificadores. No cuenta nada si el navegador pide no ser rastreado.
+  - Las tablas `pedidos_web` y `tienda_estadisticas` están cerradas al público. La app las lee con la contraseña del rol, comprobada en el servidor (pedidos: admin, vendedor y socio; cambiar estado: admin y vendedor; estadísticas: admin y socio).
 - El número de WhatsApp y las redes viven solo en `js/config.js`: no se pasan al panel de la app, para que nadie pueda desviar los pedidos.
 - Nunca leer, pedir ni mostrar costo, proveedor, stock exacto, ventas, clientes, usuarios, contraseñas ni ninguna otra tabla de la app de inventario.
-- Los datos del cliente (nombre, ciudad, nota) solo viajan en el mensaje de WhatsApp. No se guardan en ningún servidor. El pedido vive en `localStorage`.
+- Datos del cliente: el dueño aprobó guardar nombre, ciudad y pedido para hacer seguimiento a la entrega. Nada más: ni teléfono, ni dirección, ni documento, ni la nota. El formulario lo avisa. El carrito vive en `localStorage`.
 - No cambiar políticas de Supabase que usa la app de inventario sin aprobación del dueño.
 
 ## Cómo está hecha
