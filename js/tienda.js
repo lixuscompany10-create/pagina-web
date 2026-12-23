@@ -177,7 +177,7 @@
 
   function agregar(id) {
     var p = estado.porId.get(id);
-    if (!p || !p.disponible) return;
+    if (!p || !p.disponible || p.tallas) return;
     var l = pedido.find(function (x) { return x.id === id; });
     if (l) {
       if (l.cantidad >= MAX_UNIDADES) { mostrarNota("Para más de " + MAX_UNIDADES + " unidades, escríbenos por WhatsApp."); return; }
@@ -224,10 +224,50 @@
       garantia: Number(fila.garantia_dias) || 0,
       descripcion: fila.descripcion ? String(fila.descripcion).trim() : "",
       disponible: fila.disponible === true,
+      talla: fila.talla ? String(fila.talla).trim() : "",
+      grupoTallas: fila.grupo ? String(fila.grupo) : "",
       instalacion: CATEGORIAS_INSTALACION.has(sinTildes(fila.categoria).trim()),
       busqueda: sinTildes([fila.nombre, fila.categoria, grupo ? grupo.nombre : "", fila.descripcion || ""].join(" "))
     };
   }
+  /* ---------- Tallas ----------
+     Cada talla llega como un producto aparte ("Camisa X · Talla M") con el
+     mismo "grupo". Aquí se juntan en una sola tarjeta; al pedido entra la
+     talla escogida, con su propio id. */
+  var ORDEN_TALLAS = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "4XL"];
+  function pesoTalla(t) {
+    var i = ORDEN_TALLAS.indexOf(String(t).toUpperCase());
+    return i >= 0 ? i : 100 + (parseFloat(t) || 0);
+  }
+  function juntarTallas(lista) {
+    var grupos = new Map(), salida = [];
+    lista.forEach(function (p) {
+      if (!p.talla || !p.grupoTallas) { salida.push(p); return; }
+      var g = grupos.get(p.grupoTallas);
+      if (!g) {
+        var sufijo = " · Talla " + p.talla;
+        g = Object.assign({}, p, {
+          id: p.grupoTallas, talla: "", tallas: [],
+          nombre: p.nombre.slice(-sufijo.length) === sufijo ? p.nombre.slice(0, -sufijo.length) : p.nombre
+        });
+        grupos.set(p.grupoTallas, g);
+        salida.push(g);
+      }
+      p.padre = g.id;
+      g.tallas.push(p);
+      g.disponible = g.disponible || p.disponible;
+      g.precio = Math.min(g.precio, p.precio);
+      g.foto = g.foto || p.foto;
+      g.busqueda += " " + p.busqueda;
+    });
+    grupos.forEach(function (g) {
+      g.tallas.sort(function (a, b) { return pesoTalla(a.talla) - pesoTalla(b.talla) || a.talla.localeCompare(b.talla, "es"); });
+      g.desde = g.tallas.some(function (t) { return t.precio !== g.precio; });
+    });
+    return salida;
+  }
+  function precioHtml(p) { return (p.desde ? "Desde " : "") + fmtPrecio(p.precio); }
+
   function ordenGrupo(g) { var i = GRUPOS.indexOf(g); return i < 0 ? GRUPOS.length : i; }
   // Dentro de un chip, las categorías van en el orden de config.js.
   function ordenCategoria(p) {
@@ -246,7 +286,8 @@
     }
     return Promise.resolve(promesa).then(function (r) {
       if (r.error) throw r.error;
-      var lista = (r.data || []).map(normalizar).filter(function (p) { return p.nombre && p.precio > 0; });
+      var filas = (r.data || []).map(normalizar).filter(function (p) { return p.nombre && p.precio > 0; });
+      var lista = juntarTallas(filas);
       lista.sort(function (a, b) {
         return (ordenGrupo(a.grupo) - ordenGrupo(b.grupo)) ||
           (ordenCategoria(a) - ordenCategoria(b)) ||
@@ -254,7 +295,8 @@
           a.nombre.localeCompare(b.nombre, "es");
       });
       estado.productos = lista;
-      estado.porId = new Map(lista.map(function (p) { return [p.id, p]; }));
+      // Por id se encuentran la tarjeta (camisa) y cada talla.
+      estado.porId = new Map(filas.concat(lista).map(function (p) { return [p.id, p]; }));
       var primera = !estado.cargado;
       estado.cargado = true;
       estado.ultimaCarga = Date.now();
@@ -457,6 +499,11 @@
              : '<span class="sello-neutro">Pregunta por la garantía</span>';
   }
   function accionHtml(p, enFicha) {
+    if (p.tallas && p.disponible) {
+      return enFicha
+        ? '<button type="button" class="boton boton-primario" data-accion="agregar-talla">' + ic("mas") + "Agregar al pedido</button>"
+        : '<button type="button" class="boton boton-secundario" data-accion="abrir" data-id="' + esc(p.id) + '" aria-haspopup="dialog" aria-label="Elegir talla de ' + esc(p.nombre) + '">Elegir talla</button>';
+    }
     if (p.disponible) {
       return enFicha
         ? '<button type="button" class="boton boton-primario" data-accion="agregar" data-id="' + esc(p.id) + '">' + ic("mas") + "Agregar al pedido</button>"
@@ -473,7 +520,7 @@
       '<div class="tarjeta-foto" data-accion="abrir" data-id="' + esc(p.id) + '">' + fotoHtml(p) + "</div>" +
       '<h3 class="tarjeta-nombre"><button type="button" class="tarjeta-abrir" data-accion="abrir" data-id="' + esc(p.id) + '" aria-haspopup="dialog">' + esc(p.nombre) + "</button></h3>" +
       '<div class="tarjeta-pie">' +
-        '<span class="precio">' + fmtPrecio(p.precio) + "</span>" +
+        '<span class="precio">' + precioHtml(p) + "</span>" +
         selloHtml(p.garantia) +
         accionHtml(p, false) +
       "</div></article>";
@@ -593,9 +640,17 @@
   }
 
   /* ---------- Ficha del producto ---------- */
+  function tallasHtml(p) {
+    if (!p.tallas || !p.disponible) return "";
+    return '<fieldset class="tallas"><legend>Talla</legend><div class="tallas-lista">' + p.tallas.map(function (t) {
+      return '<label class="talla' + (t.disponible ? "" : " talla-agotada") + '"><input type="radio" name="talla" value="' + esc(t.id) + '"' +
+        (t.disponible ? "" : " disabled") + "><span>" + esc(t.talla) + (t.disponible ? "" : '<span class="visualmente-oculto"> agotada</span>') + "</span></label>";
+    }).join("") + '</div><p class="tallas-error" id="tallasError" role="alert" hidden>Elige tu talla.</p></fieldset>';
+  }
   var regresoFoco = null;
   function abrirFicha(id, desdeHistorial) {
     var p = estado.porId.get(id);
+    if (p && p.padre) { id = p.padre; p = estado.porId.get(id); }
     if (!p) return;
     if (!desdeHistorial) {
       try { history.pushState({ ficha: id }, "", urlCon({ p: id })); } catch (e) { /* sin historial */ }
@@ -605,7 +660,7 @@
       '<div class="ficha-info">' +
         (p.grupo ? '<p class="pequeno ficha-categoria">' + esc(p.grupo.nombre) + "</p>" : "") +
         '<h2 class="titulo" id="fichaNombre">' + esc(p.nombre) + "</h2>" +
-        '<p class="precio">' + fmtPrecio(p.precio) + "</p>" +
+        '<p class="precio" id="fichaPrecio">' + precioHtml(p) + "</p>" +
         selloHtml(p.garantia) +
         '<p class="pequeno ficha-ayuda">' + (p.garantia > 0
           ? "La garantía va escrita en tu factura, con la fecha hasta la que vale."
@@ -615,6 +670,7 @@
           : '<p class="ficha-estado"><span class="etiqueta etiqueta-agotado">Agotado</span></p>') +
         (p.descripcion ? '<p class="ficha-descripcion">' + esc(p.descripcion) + "</p>" : "") +
         (p.instalacion ? '<p class="ficha-nota">' + ic("llave", "ic-acento") + "<span>En Bogotá te la dejamos instalada.</span></p>" : "") +
+        tallasHtml(p) +
         accionHtml(p, true) +
         '<button type="button" class="boton boton-fantasma boton-compartir" data-accion="compartir" data-id="' + esc(p.id) + '">' + ic("compartir") + "Compartir este producto</button>" +
       "</div>";
@@ -951,7 +1007,7 @@
       }
       return '<li role="option" id="' + id + '" class="sugerencia" data-i="' + i + '" aria-selected="false">' +
         ic("buscar", "ic-20") + '<span class="sugerencia-nombre">' + esc(x.p.nombre) + "</span>" +
-        '<span class="sugerencia-dato">' + (x.p.disponible ? fmtPrecio(x.p.precio) : "Agotado") + "</span></li>";
+        '<span class="sugerencia-dato">' + (x.p.disponible ? precioHtml(x.p) : "Agotado") + "</span></li>";
     }).join("");
     lista.hidden = false;
     $("buscar").setAttribute("aria-expanded", "true");
@@ -1080,8 +1136,25 @@
       if (e.target === ficha) { ficha.close(); return; }
       var el = e.target.closest("[data-accion='agregar']");
       if (el) { agregar(el.getAttribute("data-id")); ficha.close(); return; }
+      if (e.target.closest("[data-accion='agregar-talla']")) {
+        var elegida = ficha.querySelector('input[name="talla"]:checked');
+        if (!elegida) {
+          $("tallasError").hidden = false;
+          var primera = ficha.querySelector('input[name="talla"]:not([disabled])');
+          if (primera) primera.focus();
+          return;
+        }
+        agregar(elegida.value); ficha.close(); return;
+      }
       var c = e.target.closest("[data-accion='compartir']");
       if (c) compartir(c.getAttribute("data-id"));
+    });
+
+    ficha.addEventListener("change", function (e) {
+      if (e.target.name !== "talla") return;
+      $("tallasError").hidden = true;
+      var t = estado.porId.get(e.target.value);
+      if (t) $("fichaPrecio").textContent = fmtPrecio(t.precio);
     });
 
     // Pedido

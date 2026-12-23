@@ -54,6 +54,8 @@ window.LIXUS = {
       categorias: ["Belleza", "Máquinas de afeitar", "Planchas de cabello", "Secadores de cabello"] },
     { nombre: "Juguetería", icono: "juguete",
       categorias: ["Juguetería", "Astronauta luces"] },
+    { nombre: "Camisas deportivas", icono: "camisa",
+      categorias: ["Camisas deportivas", "Camisetas deportivas"] },
     { nombre: "Gorras y ropa", icono: "camisa",
       categorias: ["Gorras"] },
     { nombre: "Para tu computador", icono: "teclado",
