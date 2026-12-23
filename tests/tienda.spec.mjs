@@ -700,3 +700,37 @@ for (const ancho of [390, 1440]) {
     await page.screenshot({ path: fileURLToPath(new URL(`./capturas/tienda-${ancho}-banner.png`, import.meta.url)) });
   });
 }
+
+/* ---------- Tallas ---------- */
+
+const GRUPO = "11111111-1111-4111-8111-111111111111";
+const camisa = (n, talla, disponible) => ({
+  id: `22222222-0000-4000-8000-00000000000${n}`, nombre: `Camisa Local · Talla ${talla}`, precio_venta: 70000, categoria: "Camisas deportivas",
+  imagen_url: null, garantia_dias: 0, descripcion: null, disponible, talla, grupo: GRUPO
+});
+
+test("tallas: una sola tarjeta, se escoge en la ficha y viaja en el pedido", async ({ page }) => {
+  const productos = [...PRODUCTOS, camisa(1, "XL", true), camisa(2, "M", true), camisa(3, "S", false)];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await simularSupabase(page, { productos });
+  await page.goto("/");
+  await buscar(page, "camisa");
+  await expect(page.locator(".tarjeta-abrir")).toHaveText(["Camisa Local"]);
+  await page.getByRole("button", { name: "Elegir talla de Camisa Local" }).click();
+  const ficha = page.locator("#ficha");
+  await expect(ficha.locator(".talla")).toHaveText(["S agotada", "M", "XL"]);
+  await expect(ficha.getByRole("radio", { name: "S agotada" })).toBeDisabled();
+  await ficha.getByRole("button", { name: "Agregar al pedido" }).click();
+  await expect(page.locator("#tallasError")).toBeVisible();
+  await ficha.getByRole("radio", { name: "M", exact: true }).check();
+  await expect(page.locator("#tallasError")).toBeHidden();
+  await ficha.getByRole("button", { name: "Agregar al pedido" }).click();
+  await expect(ficha).toBeHidden();
+  await page.locator("#abrirCarrito").click();
+  await expect(page.locator(".linea-nombre")).toHaveText(["Camisa Local · Talla M"]);
+  await expect(total(page)).toHaveText("$ 70.000");
+  // El enlace de una talla abre la camisa completa.
+  await page.goto("/#p=22222222-0000-4000-8000-000000000002");
+  await page.reload();
+  await expect(page.locator("#fichaNombre")).toHaveText("Camisa Local");
+});
