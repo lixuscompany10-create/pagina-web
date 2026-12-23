@@ -18,7 +18,7 @@ Lo que más se rompe:
 ## La tienda no expone datos internos
 
 - La tienda es pública. Solo lee dos funciones de Supabase:
-  - `catalogo_publico()` (`sql/tienda-catalogo.sql`): id, nombre, precio de venta, categoría, foto, garantía, descripción pública y `disponible` (sí o no).
+  - `catalogo_publico()` (`sql/tienda-catalogo.sql`): id, nombre, precio de venta, categoría, foto, garantía, descripción pública, `disponible` (sí o no), `talla` y `grupo` (junta las tallas de una misma camisa). La versión vigente la crea `actualizacion-v7.sql` de la app de inventario.
   - `contenido_tienda()` (`sql/tienda-contenido.sql`): banner, aviso y horario de atención que el administrador escribe en la app (sección "Tienda web"). Se guardan con `guardar_contenido_tienda()`, que comprueba la contraseña de administrador en el servidor. Se pintan siempre como texto, nunca como HTML.
 - El número de WhatsApp y las redes viven solo en `js/config.js`: no se pasan al panel de la app, para que nadie pueda desviar los pedidos.
 - Nunca leer, pedir ni mostrar costo, proveedor, stock exacto, ventas, clientes, usuarios, contraseñas ni ninguna otra tabla de la app de inventario.
